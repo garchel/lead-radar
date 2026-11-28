@@ -27,6 +27,7 @@ import { resolvePublicBaseUrl } from "./server/services/previewService";
 import { registerTunnelRoutes } from "./server/routes/tunnelRoutes";
 import { registerAgentRoutes } from "./server/routes/agentRoutes";
 import { registerAgentProfileRoutes } from "./server/routes/agentProfileRoutes";
+import { registerMeetingRoutes } from "./server/routes/meetingRoutes";
 import { registerDatabaseRoutes } from "./server/routes/databaseRoutes";
 import { scheduleBackups } from "./server/backup/backupService";
 import { scheduler, ensureDefaultFollowUpSchedule, ensureDefaultCadenceSchedule } from "./server/scheduler/scheduler";
@@ -102,6 +103,7 @@ registerSimulationRoutes(app);
 registerTunnelRoutes(app);
 registerAgentRoutes(app);
 registerAgentProfileRoutes(app);
+registerMeetingRoutes(app);
 registerDatabaseRoutes(app);
 
 app.get("/api/health", (_req, res) => {
@@ -549,6 +551,24 @@ async function startServer() {
     } catch (e: any) {
       console.warn("[fallback] não iniciado:", e?.message || e);
     }
+
+  // Lembrete de reunião: 30 min de intervalo, idempotente por reunião
+  // (`lembrete_enviado_em`). Avisa o Paulo; a mensagem ao lead é da Clara.
+  if (process.env.NODE_ENV !== "test") {
+    try {
+      const { rodarLembretes } = await import("./server/services/meetingService");
+      setInterval(() => {
+        try {
+          const enviados = rodarLembretes();
+          if (enviados.length) console.log(`[agenda] ${enviados.length} lembrete(s) de reunião`);
+        } catch (e: any) {
+          console.warn("[agenda] lembrete falhou:", e?.message || e);
+        }
+      }, 30 * 60_000).unref?.();
+    } catch (e: any) {
+      console.warn("[agenda] lembrete não iniciado:", e?.message || e);
+    }
+  }
   }
 
   // Seed base IBGE e categorias no boot (evita latência na 1ª requisição)

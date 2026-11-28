@@ -26,6 +26,8 @@ export type OwnerAlertKind =
   | "clara_falhou" // a própria rotina da Clara falhou
   | "relatorio_mensal" // resumo mensal dos clientes para o Paulo encaminhar
   | "contrato_aceito" // cliente aceitou o contrato: é venda, não falha
+  | "reuniao_marcada" // reunião entrou na agenda
+  | "reuniao_lembrete" // reunião começa nas próximas horas
   | "teste";
 
 export const ALERT_COOLDOWN_MINUTES = 15;
@@ -138,6 +140,14 @@ export function formatOwnerAlert(input: OwnerAlertInput): string {
     ].join("\n");
   }
 
+  // Reunião é compromisso do Paulo: aviso curto, com hora e pauta.
+  if (input.kind === "reuniao_marcada") {
+    return ["📅 *Reunião marcada*", "", input.detail, "", "O dossiê da call está na aba Agentes → Reuniões."].join("\n");
+  }
+  if (input.kind === "reuniao_lembrete") {
+    return ["⏰ *Reunião chegando*", "", input.detail, "", "Dá uma olhada no dossiê antes de entrar."].join("\n");
+  }
+
   // Contrato aceito é boa notícia: aviso curto, sem linguagem de falha.
   if (input.kind === "contrato_aceito") {
     return [
@@ -168,6 +178,8 @@ export function formatOwnerAlert(input: OwnerAlertInput): string {
     bot_cliente: "o bot do cliente não respondeu",
     clara_falhou: "a Clara não conseguiu responder",
     contrato_aceito: "o cliente aceitou o contrato",
+    reuniao_marcada: "reuniões marcadas",
+    reuniao_lembrete: "lembretes de reunião",
     relatorio_mensal: "relatórios do mês",
     teste: "este é um teste do aviso",
   };

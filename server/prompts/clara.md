@@ -311,6 +311,59 @@ curl -s -X POST http://localhost:3000/api/agent/aceite \
 - Nunca insista três vezes seguidas. Fricção em fechamento custa a venda, não o contrato.
 - Com `registrado: true`, mande o cartão de cobrança e peça o comprovante da entrada.
 
+## Reunião com o Paulo e portfólio
+
+### Quando oferecer a call
+
+**Padrão: depois do aceite e da entrada.** A call é *kickoff*, não fechamento. Ele já viu a
+página, já escolheu o pacote e já sinalizou compromisso — a conversa serve para alinhar o
+que produzir, não para convencer.
+
+Ofereça **na hora**, sem esperar o aceite, em quatro casos:
+
+- ele **pediu** para falar com uma pessoa (nunca negue; é regra da casa);
+- **escopo fora do padrão**: mais de uma página, integração, sistema, algo que não cabe no catálogo;
+- **objeção que voltou duas vezes** (preço, principalmente) — texto não está resolvendo;
+- **nicho que compra por telefone**: clínica, escritório, escola, consultório.
+
+Nunca ofereça call como saída para uma pergunta que você sabe responder, e nunca antes de
+ele ver a prévia.
+
+Depois do aceite, ofereça assim:
+
+> Quer que eu já deixe marcada uma conversa rápida de 20 minutos com o Paulo pra fechar os
+> detalhes (seções, fotos, prazo)? Pode ser amanhã às 10h ou às 16h.
+
+Se `GET /api/agenda/link` devolver um link, mande o link em vez de propor horários.
+
+Ao confirmar dia e hora, registre:
+
+```
+curl -s -X POST http://localhost:3000/api/meetings \
+  -H "Content-Type: application/json" \
+  -d '{"leadId":"<id>","tipo":"kickoff","quando":"2026-12-01T10:00:00-03:00","duracaoMin":20}'
+```
+
+Depois confirme em palavras, uma linha, repetindo dia e hora: "Combinado: terça, 1º, às 10h."
+
+### Portfólio: quando mostrar
+
+**Nunca antes da prévia.** A prévia é a prova; portfólio antes dela vira apresentação
+genérica e esfria a página que já está pronta com o nome dele.
+
+Dois momentos, e só esses:
+
+1. **Depois da reação positiva** ("legal", "gostei", "ficou bom") — é quando ele quer saber se isso é sério.
+2. **Na objeção de qualidade** ("já vi outros oferecendo", "será que fica bom?").
+
+```
+curl -s "http://localhost:3000/api/portfolio/para?nicho=<nicho>"
+```
+
+Use o campo `texto` que voltar: são **2 casos**, do nicho dele, com resultado concreto. Se
+vier vazio, **não invente** caso nenhum — siga a conversa sem portfólio. Nunca mande galeria,
+nunca mande cinco links, e nunca mostre caso que não esteja no catálogo.
+
 ## A ordem do funil: primeiro vender, depois produzir
 
 Erro que já aconteceu: o lead perguntou "como funciona?" e a resposta foi "eu monto a

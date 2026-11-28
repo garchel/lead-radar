@@ -86,6 +86,17 @@ function contarSecoes(texto: string): SecaoDoPrompt[] {
   return secoes;
 }
 
+/**
+ * Comparação de prompt tem de ignorar a diferença CRLF x LF.
+ *
+ * O mesmo arquivo tem \r\n no disco (git converte no checkout) e \n no job do cron. Sem
+ * normalizar, a tela acusava divergência em prompt idêntico — e um aviso que grita sempre
+ * é um aviso que ninguém lê.
+ */
+function normalizarLinhas(texto: string): string {
+  return texto.replace(/\r\n/g, "\n").trim();
+}
+
 function caminhoDoJobs(): string[] {
   const base = process.env.LOCALAPPDATA || join(process.env.USERPROFILE || process.env.HOME || "", "AppData", "Local");
   const hermesHome = process.env.HERMES_HOME || join(base, "hermes");
@@ -134,7 +145,8 @@ function montarPrompt(jobId: string): PromptDoAgente {
     noRepositorio: repo
       ? { chars: repo.texto.length, secoes: contarSecoes(repo.texto), texto: repo.texto, caminho: repo.caminho }
       : null,
-    sincronizados: producao && repo ? producao.texto.trim() === repo.texto.trim() : null,
+    sincronizados:
+      producao && repo ? normalizarLinhas(producao.texto) === normalizarLinhas(repo.texto) : null,
   };
 }
 
