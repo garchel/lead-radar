@@ -451,7 +451,16 @@ export function registerAgentRoutes(app: Express) {
         success: true,
         pacote: { id: pacote.id, nome: pacote.name, preco: pacote.price },
         parcelas: plano.parcelas,
-        pix: { chave: pix.chave, teste: pix.teste, titular: policy.pixHolder },
+        pix: {
+          chave: pix.chave,
+          teste: pix.teste,
+          titular: policy.pixHolder,
+          // Sem chave cadastrada a cobrança não acontece: melhor a Clara saber que falta
+          // do que inventar uma chave. A chave de teste só aparece em lead de simulação.
+          aviso: pix.chave
+            ? undefined
+            : "Chave Pix ainda não cadastrada (pixKey vazia na política): o Paulo precisa enviar a chave ao cliente.",
+        },
         cartao: cartaoDeCobranca(policy, pacote, { leadId, fechamento }),
       });
     } catch (error: any) {
