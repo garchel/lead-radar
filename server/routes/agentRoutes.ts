@@ -905,7 +905,7 @@ export function registerAgentRoutes(app: Express) {
     const kind = req.body?.kind === "reply" ? "reply" : "approach";
     try {
       if (kind === "reply") {
-        const text = String(req.body?.text || "").trim() || "Quanto custa?";
+        const text = String(req.body?.inbound || req.body?.text || "").trim() || "Quanto custa?";
         const composed = await composeReplyMessage(lead, text);
         return res.json({ success: true, kind, composed, inbound: text });
       }

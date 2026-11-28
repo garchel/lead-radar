@@ -18,6 +18,7 @@ import { getCommunicationsByLead, getSetting } from "../store/db";
 import type { StoredLead } from "../store/types";
 import { buildLeadBriefing, type LeadBriefing } from "./briefingService";
 import { WHATSAPP_STYLE_RULES, packageLines, whatsAppify } from "./messageStyle";
+import { cartaoDePacotes } from "./offerCard";
 import { sendOwnerAlert } from "./ownerAlertService";
 import {
   allowedPrices,
@@ -127,7 +128,14 @@ async function generateText(prompt: string, opts: { temperature?: number } = {})
 /* ------------------------------------------------------------------ */
 
 const BANNED_OPENERS = /^(prezad[oa]|estimad[oa]|caro\b|cordialmente|atenciosamente)/i;
-const BANNED_WORDS = /(prezad[oa]|estimad[oa]|cordialmente|atenciosamente|assistente virtual|chatbot|\bbot\b|\bIA\b)/i;
+/**
+ * Palavra proibida: formalidade e anything que denuncie robô.
+ *
+ * `\bbot\b` não serve: em JS, "ã" não é caractere de palavra, então o \b casa no meio de
+ * "Bo*tão*" e o portão reprovava o cartão de oferta inteiro por causa do item
+ * "*Botão de WhatsApp*". Agora a fronteira é explícita, aceitando letra acentuada.
+ */
+const BANNED_WORDS = /(prezad[oa]|estimad[oa]|cordialmente|atenciosamente|assistente virtual|chatbot|(?<![a-zà-ÿ])bot(?![a-zà-ÿ])|(?<![a-zà-ÿ])ia(?![a-zà-ÿ]))/i;
 const URL_PATTERN = /(https?:\/\/|www\.|\.com\b|\.com\.br)/i;
 /**
  * Emoji de verdade (blocos 1F000–1FAFF). NÃO usar faixas largas tipo
@@ -187,6 +195,23 @@ export function normalizePriceFormat(text: string, allowedPriceList: number[]): 
   });
 }
 
+/**
+ * Mesma limpeza, mas preservando quebra de linha.
+ *
+ * O cartão de oferta é uma lista: cada item numa linha. `normalizeSpaces` colapsa \s+ e
+ * transformava o cartão em um parágrafo com "•" no meio — o formato que ele existe para
+ * garantir morria no caminho (visto no draft de 28/11).
+ */
+function normalizeSpacesComLinhas(text: string): string {
+  return text
+    .replace(/\*\*/g, "")
+    .replace(/^["'`“”]+|["'`“”]+$/g, "")
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function normalizeSpaces(text: string): string {
   return text
     .replace(/\*\*/g, "")
@@ -206,11 +231,16 @@ export function checkAgentText(
     kind: "approach" | "reply";
     allowedPriceList: number[];
     previousOutbound?: string[];
+    /** O que o lead escreveu — o portão precisa saber a PERGUNTA, não só a resposta. */
+    inbound?: string;
   }
 ): TextCheck {
   const issues: string[] = [];
   const text = normalizeSpaces(raw);
-  const maxLength = input.kind === "approach" ? 420 : 360;
+  // Cartão de preço é longo por natureza (dois pacotes + itens): 360 caracteres cortariam
+  // itens. Fora do preço, a regra de mensagem curta continua valendo.
+  const respostaDePreco = input.kind === "reply" && perguntaPreco(String(input.inbound || ""));
+  const maxLength = input.kind === "approach" ? 420 : respostaDePreco ? 1100 : 360;
   const previous = input.previousOutbound || [];
 
   if (!text) issues.push("mensagem vazia");
@@ -229,6 +259,39 @@ export function checkAgentText(
     if (!input.allowedPriceList.includes(value)) issues.push(`preço não autorizado (R$ ${value})`);
   }
   if (input.kind === "approach" && !text.includes("?")) issues.push("sem pergunta (o toque precisa terminar com pergunta)");
+
+  // Concordância curta não admite "não entendi": quem disse sim ouviu que não foi entendido.
+  if (input.kind === "reply" && ehAfirmacaoCurta(String(input.inbound || ""))) {
+    // E não admite repetir o cartão que ele acabou de receber: seria ler tudo de novo.
+    const anterior = previous.join("\n");
+    const jaTinhaOsDois = input.allowedPriceList.every((v) => anterior.includes(formatBRL(v)));
+    const repeteOsDois = input.allowedPriceList.every((v) => text.includes(formatBRL(v)));
+    if (jaTinhaOsDois && repeteOsDois) {
+      issues.push("repetiu o cartão de preço em resposta a uma concordância");
+    }
+    if (/n[ãa]o\s+entendi|n[ãa]o\s+compreendi|n[ãa]o\s+ficou\s+claro|n[ãa]o\s+sei\s+o\s+que|pode\s+repetir|repete/i.test(text)) {
+      issues.push("respondeu que não entendeu a uma concordância (\"sim\", \"pode\"...)");
+    }
+  }
+
+  // Preço citado é preço COMPLETO: se o texto cita um pacote e não o outro, o cliente fica
+  // sem comparação — foi o erro de 27/11 ("fica a partir de R$ 899"), e reapareceu como
+  // "a partir de R$ 899" respondendo a um elogio, onde preço nem deveria entrar.
+  if (input.kind === "reply") {
+    const citados = input.allowedPriceList.filter(
+      (valor) => text.includes(formatBRL(valor)) || text.includes(String(valor)),
+    );
+    if (citados.length > 0 && citados.length < input.allowedPriceList.length) {
+      issues.push(`citou só um pacote (${citados.map((v) => formatBRL(v)).join(", ")}) — preço é sempre o cartão com os dois`);
+    }
+  }
+
+  // Pergunta de preço se responde com os dois pacotes: um valor só deixa o cliente sem
+  // comparação — foi o erro de 27/11 ("fica a partir de R$ 899").
+  if (respostaDePreco) {
+    const faltando = input.allowedPriceList.filter((valor) => !text.includes(formatBRL(valor)) && !text.includes(String(valor)));
+    if (faltando.length) issues.push(`preço sem o cartão completo (faltou ${faltando.map((v) => formatBRL(v)).join(", ")})`);
+  }
 
   const greetings = previous.filter((p) => startsWithGreeting(normalizeSpaces(p))).length;
   if (greetings > 0 && startsWithGreeting(text)) {
@@ -302,8 +365,51 @@ Responda o que ele perguntou, respeitando esta ESCADA (não pule etapa):
 6. Se foi vago ("oi", "manda"): confirme e faça uma pergunta de qualificação.
 NUNCA ofereça pacote nem cite preço no primeiro contato: primeiro a prévia gratuita, depois o convite, depois o preço.
 Nunca repita a saudação se o histórico já tem uma.
+${perguntaPreco(inbound) ? blocoDoCartao(briefing.policy) : ""}
+${ehAfirmacaoCurta(inbound) ? blocoDeConcordancia(briefing) : ""}
 
 Responda APENAS com a mensagem, sem aspas e sem explicação.`;
+}
+
+/**
+ * Preço no WhatsApp é CARTÃO, não prosa.
+ *
+ * O texto vem pronto do catálogo: nome e valor em negrito, um item por linha, os dois
+ * pacotes e a pergunta de escolha no fim. A IA só transporta — se reescrevesse, voltaria
+ * a citar um pacote só (foi o que aconteceu em 27/11: "fica a partir de R$ 899").
+ */
+function blocoDoCartao(policy: any): string {
+  const cartao = cartaoDePacotes(policy, { fechamento: "Qual dos dois faz mais sentido pra você?" });
+  return `
+## ELE PERGUNTOU PREÇO — RESPONDA COM ESTE CARTÃO
+Copie o texto abaixo EXATAMENTE como está, do começo ao fim, sem reescrever, sem resumir,
+sem cortar pacote, sem trocar valor e sem acrescentar frase antes ou depois. Já está com
+negrito e listas no formato que o WhatsApp entende:
+
+${cartao}
+`;
+}
+
+/**
+ * Concordância curta usa a última pergunta como referência.
+ *
+ * "Sim" responde a pergunta anterior — não é texto vazio. Aqui a tarefa é executar o que
+ * ele autorizou, nunca pedir para repetir.
+ */
+function blocoDeConcordancia(briefing: LeadBriefing): string {
+  const ultima = [...briefing.history].reverse().find((h) => h.direction === "outbound");
+  const pergunta = ultima ? String(ultima.text || "").split("\n").filter(Boolean).slice(-2).join(" ") : "";
+  return `
+## ELE CONCORDOU (resposta curta)
+Ele respondeu afirmativamente${pergunta ? ` à sua última mensagem: "_${pergunta.slice(0, 180)}_"` : ""}.
+Trate como SIM para o próximo passo combinado e execute a ação — não peça para ele repetir e
+NUNCA diga que não entendeu. Se a pergunta anterior era sobre mandar a prévia, confirme que
+vai mandar e diga em quanto tempo.
+
+Atenção: se você acabou de mandar o CARTÃO de preço, "sim" não escolheu pacote. Nesse caso
+NÃO repita o cartão (ele acabou de ler) — pergunte qual dos dois, em uma linha:
+"Qual dos dois fica melhor pra você: o Essencial ou o Profissional?"
+`;
 }
 
 function cadencePrompt(ctx: AgentContext, angle: "prova" | "prazo"): string {
@@ -412,6 +518,38 @@ interface ComposeResultOptions {
   inbound?: string;
 }
 
+/**
+ * Pergunta de preço, do jeito que o cliente escreve no WhatsApp.
+ *
+ * Existe para o preço sair no CARTÃO (os dois pacotes, mesmo formato sempre) em vez de
+ * prosa improvisada. Na simulação de 27/11 a resposta saiu "fica a partir de R$ 899" —
+ * um pacote só, sem o Profissional, e o lead não teve como comparar.
+ */
+const PERGUNTA_PRECO =
+  /(pre[çc]o|quanto\s+(custa|cobra|fica|sai|é|e)|quanto\s+vai|valor|valores|custa|cobr\w*|or[çc]amento|os\s+pacotes|quais\s+pacotes|quais\s+os\s+planos|investimento|mensalidade|tabela)/i;
+
+export function perguntaPreco(texto: string): boolean {
+  return PERGUNTA_PRECO.test(String(texto || ""));
+}
+
+/**
+ * Concordância curta: "sim", "pode", "beleza", "ok".
+ *
+ * Sozinha ela não tem conteúdo, mas TEM referência: a última pergunta que a Clara fez.
+ * Responder "não entendi o sim" é o pior dos mundos — o cliente disse sim e ouviu que
+ * não foi entendido (aconteceu na simulação de 28/11).
+ */
+const AFIRMACAO =
+  /^\s*(sim|s|si|ok|okay|okey|blz|beleza|beleza então|pode|pode ser|pode mandar|claro|com certeza|fechado|isso|isso mesmo|exato|acho que sim|uhum|aham|positivo|vamos|vamos nessa|bora|tá|ta|tá bom|ta bom|tudo bem|combinado|perfeito|show|demais|manda|manda ver|quero|quero sim)[\s.!,]*$/i;
+
+export function ehAfirmacaoCurta(texto: string): boolean {
+  const original = String(texto || "").trim();
+  const limpo = original.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F900}-\u{1F9FF}]/gu, "").trim();
+  // "👍" sozinho é concordância: não tem palavra, mas também não tem dúvida.
+  if (!limpo) return original.length > 0 && original.length <= 4;
+  return limpo.length <= 20 && AFIRMACAO.test(limpo);
+}
+
 function previousOutboundTexts(briefing: LeadBriefing): string[] {
   return briefing.history.filter((h) => h.direction === "outbound").map((h) => h.text);
 }
@@ -445,8 +583,15 @@ async function composeWithGuardrails(
     const raw = await generateText(`${basePrompt}${hint}`);
     if (!raw) return { composed: null, issues: ["IA indisponível"] };
 
-    const text = normalizePriceFormat(normalizeSpaces(raw), allowed);
-    const check = checkAgentText(text, { kind: opts.kind, allowedPriceList: allowed, previousOutbound: previous });
+    const inlet = String(opts.inbound || "");
+    const base = opts.kind === "reply" && perguntaPreco(inlet) ? normalizeSpacesComLinhas(raw) : normalizeSpaces(raw);
+    const text = normalizePriceFormat(base, allowed);
+    const check = checkAgentText(text, {
+      kind: opts.kind,
+      allowedPriceList: allowed,
+      previousOutbound: previous,
+      inbound: opts.inbound,
+    });
     if (check.ok) {
       return {
         composed: {
