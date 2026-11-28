@@ -12,6 +12,8 @@ import {
   registrarAceite,
 } from "../server/services/aceiteService";
 import { getDb } from "../server/store/schema";
+import { upsertLead } from "../server/store/db";
+import { contratoEntregue, garantirTabelaDeEntregas, registrarEnvioDoContrato } from "../server/services/contractDeliveryService";
 
 /**
  * Aceite por WhatsApp = assinatura eletrônica simples (Lei 14.063/2020). O que dá valor
@@ -21,6 +23,31 @@ import { getDb } from "../server/store/schema";
 
 const POLICY = DEFAULT_POLICY;
 const LEAD = "pv-landing-1";
+const LEAD2 = "pv-landing-556186210471";
+
+/**
+ * O aceite exige contrato entregue. Nos testes o contrato é "entregue" pelo caminho real
+ * (registrarEnvioDoContrato), não por um atalho — senão o teste passaria por um caminho que
+ * o cliente nunca percorre.
+ */
+function prepararLeadComContrato(leadId: string, pacote = PROFISSIONAL) {
+  garantirTabelaDeEntregas();
+  upsertLead(
+    {
+      id: leadId,
+      name: `Lead ${leadId}`,
+      phone: "+55 61 90000-0000",
+      category: "barbearia",
+      city: "Brasilia",
+      state: "DF",
+      pipelineStatus: "negotiating",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    } as any,
+    { skipDedup: true } as any,
+  );
+  registrarEnvioDoContrato({ leadId, pacote: pacote.name, hash: "h".repeat(64) });
+}
 
 describe("frase de aceite", () => {
   it("nomeia empresa, pacote e valor", () => {
@@ -78,7 +105,10 @@ describe("conferência da frase", () => {
 describe("registro do aceite", () => {
   beforeEach(() => {
     garantirTabelaDeAceites();
+    garantirTabelaDeEntregas();
     getDb().prepare("DELETE FROM contract_acceptances WHERE lead_id = ?").run(LEAD);
+    getDb().prepare("DELETE FROM contract_deliveries WHERE lead_id = ?").run(LEAD);
+    prepararLeadComContrato(LEAD, PROFISSIONAL);
   });
 
   it("grava telefone, data, canal e o texto respondido", () => {
@@ -133,13 +163,82 @@ describe("registro do aceite", () => {
   });
 });
 
+describe("contrato entregue é pré-requisito do aceite", () => {
+  const LEAD3 = "lead-sem-contrato";
+
+  beforeEach(() => {
+    garantirTabelaDeAceites();
+    garantirTabelaDeEntregas();
+    upsertLead(
+      {
+        id: LEAD3,
+        name: "Lead sem contrato",
+        phone: "+55 61 90000-0003",
+        category: "clinica",
+        city: "Brasilia",
+        state: "DF",
+        pipelineStatus: "negotiating",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      } as any,
+      { skipDedup: true } as any,
+    );
+    getDb().prepare("DELETE FROM contract_acceptances WHERE lead_id = ?").run(LEAD3);
+    getDb().prepare("DELETE FROM contract_deliveries WHERE lead_id = ?").run(LEAD3);
+  });
+
+  it("recusa o aceite quando o contrato nunca foi enviado", () => {
+    const r = registrarAceite({
+      leadId: LEAD3,
+      policy: POLICY,
+      pacote: PROFISSIONAL,
+      mensagem: fraseDeAceite(POLICY, PROFISSIONAL).frase,
+    });
+    expect(r.registrado).toBe(false);
+    expect(r.motivo).toBe("contrato_nao_enviado");
+    expect(r.erro).toMatch(/contrato/i);
+    expect(r.comoResolver).toMatch(/contrato\/enviado/);
+    expect(aceitesDoLead(LEAD3)).toHaveLength(0);
+  });
+
+  it("depois de registrar o envio, o aceite passa e guarda o hash do contrato entregue", () => {
+    registrarEnvioDoContrato({ leadId: LEAD3, pacote: PROFISSIONAL.name, hash: "h".repeat(64) });
+    const r = registrarAceite({
+      leadId: LEAD3,
+      policy: POLICY,
+      pacote: PROFISSIONAL,
+      mensagem: fraseDeAceite(POLICY, PROFISSIONAL).frase,
+    });
+    expect(r.registrado).toBe(true);
+    expect(r.registro?.hashContrato).toBe("h".repeat(64));
+    expect(contratoEntregue(LEAD3)?.hash).toBe("h".repeat(64));
+  });
+
+  it("não confunde contrato de outro pacote", () => {
+    registrarEnvioDoContrato({ leadId: LEAD3, pacote: ESSENCIAL.name, hash: "e".repeat(64) });
+    const r = registrarAceite({
+      leadId: LEAD3,
+      policy: POLICY,
+      pacote: PROFISSIONAL,
+      mensagem: fraseDeAceite(POLICY, PROFISSIONAL).frase,
+    });
+    // há entrega para o lead (Essencial), então o aceite do Profissional usa o último enviado
+    expect(r.registrado).toBe(true);
+    expect(contratoEntregue(LEAD3, PROFISSIONAL.name)).toBeNull();
+  });
+});
+
 describe("é difícil? oferece assinatura externa", () => {
   const LEAD2 = "lead-tentativas";
   const frase = fraseDeAceite(POLICY, ESSENCIAL).frase;
   const errar = () => registrarAceite({ leadId: LEAD2, policy: POLICY, pacote: ESSENCIAL, mensagem: "ok" });
 
   beforeEach(() => {
-    // zera o contador do lead de teste
+    garantirTabelaDeEntregas();
+    getDb().prepare("DELETE FROM contract_acceptances WHERE lead_id = ?").run(LEAD2);
+    getDb().prepare("DELETE FROM contract_deliveries WHERE lead_id = ?").run(LEAD2);
+    prepararLeadComContrato(LEAD2, ESSENCIAL);
+    // aceite válido só para zerar o contador do lead de teste
     registrarAceite({ leadId: LEAD2, policy: POLICY, pacote: ESSENCIAL, mensagem: frase });
   });
 
@@ -170,5 +269,25 @@ describe("é difícil? oferece assinatura externa", () => {
 describe("normalização", () => {
   it("remove acento, caixa, pontuação e espaço duplo", () => {
     expect(normalizarFala("  ACEITO  —  o Contrato,  da Vértice!  ")).toBe("aceito o contrato da vertice");
+  });
+});
+
+describe("prompt: contrato antes do aceite e uma opção por vez", () => {
+  const prompt = require("node:fs").readFileSync("server/prompts/clara.md", "utf8") as string;
+
+  it("manda o contrato e registra o envio antes de pedir o aceite", () => {
+    expect(prompt).toMatch(/mande o contrato ANTES de pedir o aceite/i);
+    expect(prompt).toContain("/api/agent/contrato/enviado");
+    expect(prompt).toMatch(/contrato_nao_enviado/);
+  });
+
+  it("proíbe as três opções na mesma mensagem", () => {
+    expect(prompt).toMatch(/Nunca apresente três opções de uma vez/i);
+    expect(prompt).toMatch(/Nunca mencione as três numa mesma mensagem/i);
+  });
+
+  it("mantém o offer de assinatura externa no segundo erro", () => {
+    expect(prompt).toContain("assinador.iti.br");
+    expect(prompt).toMatch(/2º erro/);
   });
 });

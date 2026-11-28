@@ -2,6 +2,7 @@ import { getDb } from "../store/schema";
 import { getLeadById, recordCommunication, upsertLead } from "../store/db";
 import { sendOwnerAlert } from "./ownerAlertService";
 import { brl } from "./paymentPlan";
+import { contratoEntregue, hashDoContrato } from "./contractDeliveryService";
 import type { CommercialPackage, CommercialPolicy } from "./commercialPolicy";
 
 /**
@@ -179,6 +180,10 @@ export interface EntradaAceite {
 export function registrarAceite(entrada: EntradaAceite): {
   registrado: boolean;
   faltando: string[];
+  /** Quando o aceite não pode acontecer: contrato não entregue. */
+  motivo?: "contrato_nao_enviado";
+  erro?: string;
+  comoResolver?: string;
   /** Quantos erros seguidos este lead já cometeu. */
   erros?: number;
   /** A partir do segundo erro: ofereça a assinatura fora do WhatsApp. */
@@ -187,6 +192,20 @@ export function registrarAceite(entrada: EntradaAceite): {
   comprovante?: string;
 } {
   const { leadId, policy, pacote, mensagem } = entrada;
+  // Aceitar termos que o cliente nunca viu não é aceite: é adesão a texto desconhecido.
+  // Por isso o contrato precisa ter sido enviado ANTES, e o hash dele vai para o registro.
+  const entrega = contratoEntregue(leadId, pacote.name) || contratoEntregue(leadId);
+  if (!entrega) {
+    return {
+      registrado: false,
+      faltando: [],
+      motivo: "contrato_nao_enviado",
+      erro: "Nenhum contrato registrado como enviado para este lead. Mande o contrato e registre o envio antes de pedir o aceite.",
+      comoResolver:
+        "GET /api/agent/contrato?pacote=… devolve o texto e o `hash`; depois POST /api/agent/contrato/enviado {leadId, pacote, hash}.",
+    };
+  }
+
   const conferencia = conferirFrase(mensagem, policy, pacote);
   if (!conferencia.confere) {
     const t = marcarErro(leadId);
@@ -203,6 +222,7 @@ export function registrarAceite(entrada: EntradaAceite): {
   const lead = getLeadById(leadId);
   const agora = new Date().toISOString();
   const { frase, valor } = fraseDeAceite(policy, pacote);
+  const hashDoAceite = entrada.hashContrato || entrega.hash;
   const telefone = String(entrada.telefone || lead?.phone || "").trim() || null;
   const canal = entrada.canal === "audio" ? "audio" : "texto";
 
@@ -212,7 +232,7 @@ export function registrarAceite(entrada: EntradaAceite): {
          (lead_id, pacote, valor, frase, mensagem, telefone, canal, hash_contrato, aceito_em, criado_em)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(leadId, pacote.name, valor, frase, mensagem, telefone, canal, entrada.hashContrato || null, agora, agora);
+    .run(leadId, pacote.name, valor, frase, mensagem, telefone, canal, hashDoAceite, agora, agora);
 
   const registro: RegistroDeAceite = {
     id: Number(info.lastInsertRowid),
@@ -223,7 +243,7 @@ export function registrarAceite(entrada: EntradaAceite): {
     mensagem,
     telefone,
     canal,
-    hashContrato: entrada.hashContrato || null,
+    hashContrato: hashDoAceite,
     aceitoEm: agora,
   };
 

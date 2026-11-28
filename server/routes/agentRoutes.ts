@@ -27,6 +27,7 @@ import { rotulosDeSecoes } from "../services/secoesRotulos";
 import { verificarAssinatura } from "../services/contractSignature";
 import { assinafyConfigurado, criarSignatario, pedirAssinatura, subirDocumento } from "../services/assinafyService";
 import { gerarPdfDoContrato } from "../services/contractPdf";
+import { hashDoContrato, registrarEnvioDoContrato } from "../services/contractDeliveryService";
 import {
   aceitesDoLead,
   deveOferecerAssinaturaExterna,
@@ -232,9 +233,13 @@ export function registerAgentRoutes(app: Express) {
       if ("erro" in montado) return res.status(400).json({ success: false, error: montado.erro });
       const { dados, policy, pacote, leadId } = montado;
       const blocos = documentoDoContrato(dados);
+      const texto = renderizarTexto(blocos);
       return res.json({
         success: true,
-        contrato: renderizarTexto(blocos),
+        // O hash amarra o aceite ao texto exato: mande este valor em
+        // POST /api/agent/contrato/enviado quando entregar o contrato ao cliente.
+        hash: hashDoContrato(texto),
+        contrato: texto,
         html: renderizarHtml(blocos, { marca: policy.companyName }),
         resumo: resumoDoContrato(policy, pacote, leadId),
         secoes: secoesDoContrato(dados),
@@ -251,6 +256,33 @@ export function registerAgentRoutes(app: Express) {
 
   app.get("/api/agent/contrato", (req: Request, res: Response) => responderContrato(req.query, res));
   app.post("/api/agent/contrato", (req: Request, res: Response) => responderContrato(req.body, res));
+
+  /**
+   * Registra que o contrato FOI ENVIADO ao cliente.
+   *
+   * É o pré-requisito do aceite: pedir "aceito o contrato" sem ele ter recebido o texto é
+   * adesão a termos desconhecidos. O hash vem de GET /api/agent/contrato.
+   */
+  app.post("/api/agent/contrato/enviado", (req: Request, res: Response) => {
+    try {
+      const policy = getCommercialPolicy();
+      const leadId = String(req.body?.leadId || "");
+      if (!leadId) return res.status(400).json({ success: false, error: "Informe leadId." });
+      const pacoteId = String(req.body?.pacote || "").toLowerCase();
+      const pacote = policy.packages.find((p) => p.id === pacoteId || p.name.toLowerCase() === pacoteId) || policy.packages[0];
+
+      const r = registrarEnvioDoContrato({
+        leadId,
+        pacote: pacote.name,
+        hash: String(req.body?.hash || ""),
+        canal: req.body?.canal,
+      });
+      if (!r.ok) return res.status(400).json({ success: false, error: r.erro });
+      return res.json({ success: true, entrega: r.entrega, proximoPasso: "Agora peça o aceite na frase fixa." });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || "Falha ao registrar o envio do contrato." });
+    }
+  });
 
   /**
    * Confere a assinatura digital de um PDF devolvido pelo cliente.
@@ -384,6 +416,9 @@ export function registerAgentRoutes(app: Express) {
         return res.status(422).json({
           success: false,
           registrado: false,
+          motivo: r.motivo,
+          erro: r.erro,
+          comoResolver: r.comoResolver,
           faltando: r.faltando,
           erros: r.erros,
           oferecerAssinaturaExterna: r.oferecerAssinaturaExterna,
