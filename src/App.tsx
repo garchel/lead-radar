@@ -13,7 +13,7 @@ import { MonitoringDashboard } from './components/MonitoringDashboard';
 import { DuplicateMergeModal } from './components/DuplicateMergeModal';
 import { FollowUpQueue } from './components/FollowUpQueue';
 import { ProjectsDashboard } from './components/ProjectsDashboard';
-import { AgentsDashboard } from './components/AgentsDashboard';
+import { AgentProfilePage } from './components/AgentProfilePage';
 import { BotsPage } from './components/BotsPage';
 import { LeaveDevelopmentModal } from './components/LeaveDevelopmentModal';
 import { ProjectTypeSelectModal } from './components/ProjectTypeSelectModal';
@@ -693,7 +693,7 @@ export default function App() {
         )}
 
         {activeTab === 'bots' && <BotsPage />}
-        {activeTab === 'agents' && <AgentsDashboard />}
+        {activeTab === 'agents' && <AgentProfilePage />}
 
         {activeTab === 'cities' && <CitiesQueueDashboard />}
 

@@ -26,6 +26,7 @@ import { registerSimulationRoutes } from "./server/routes/simulationRoutes";
 import { resolvePublicBaseUrl } from "./server/services/previewService";
 import { registerTunnelRoutes } from "./server/routes/tunnelRoutes";
 import { registerAgentRoutes } from "./server/routes/agentRoutes";
+import { registerAgentProfileRoutes } from "./server/routes/agentProfileRoutes";
 import { registerDatabaseRoutes } from "./server/routes/databaseRoutes";
 import { scheduleBackups } from "./server/backup/backupService";
 import { scheduler, ensureDefaultFollowUpSchedule, ensureDefaultCadenceSchedule } from "./server/scheduler/scheduler";
@@ -100,6 +101,7 @@ registerAlertRoutes(app);
 registerSimulationRoutes(app);
 registerTunnelRoutes(app);
 registerAgentRoutes(app);
+registerAgentProfileRoutes(app);
 registerDatabaseRoutes(app);
 
 app.get("/api/health", (_req, res) => {
