@@ -7,6 +7,7 @@ import {
   ensureSimulationLead,
   resetSimulationCard,
   simulationLeadIdFor,
+  nomeApresentavel,
 } from "../server/services/simulationService";
 
 /**
@@ -96,5 +97,24 @@ describe("lead de simulação por dono", () => {
     resetSimulationCard("Nova Empresa", { category: "barbearia", city: "Brasilia" }, idB);
     const lead = getDb().prepare("SELECT phone FROM leads WHERE id = ?").get(idB) as { phone: string };
     expect(lead.phone).toBe(DONO_B);
+  });
+});
+
+describe("nome apresentável", () => {
+  it("limpa o nome cru do Google (hífen, sublinhado, espaço duplo)", () => {
+    expect(nomeApresentavel("Clinicalobo- Fisioterapia-pilates")).toBe("Clinicalobo Fisioterapia Pilates");
+    expect(nomeApresentavel("Barbearia__do_Zé  ")).toBe("Barbearia do Zé");
+    expect(nomeApresentavel("Studio  Pilates-  Lobo")).toBe("Studio Pilates Lobo");
+  });
+
+  it("não estraga nome que já está certo", () => {
+    expect(nomeApresentavel("Dicore Barbearia")).toBe("Dicore Barbearia");
+    expect(nomeApresentavel("Fernandes e Oliveira Sociedade de Advogados")).toBe(
+      "Fernandes e Oliveira Sociedade de Advogados",
+    );
+  });
+
+  it("hífen no meio do nome não vira espaço duplo", () => {
+    expect(nomeApresentavel("Clinica- Lobo Fisioterapia-pilates")).toBe("Clinica Lobo Fisioterapia Pilates");
   });
 });

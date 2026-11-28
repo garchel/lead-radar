@@ -276,6 +276,31 @@ async function captureImagesOnly(lead: StoredLead): Promise<BrandSnapshot | null
 }
 
 /**
+ * Nome como uma pessoa escreveria.
+ *
+ * A base vem do Google e traz nome cru: "Clinicalobo- Fisioterapia-pilates". Mandar isso
+ * para o dono no WhatsApp entrega a simulação de bandeja — nenhum negócio se apresenta
+ * com hífen no meio. Aqui só se arruma a forma: hífen e sublinhado viram espaço, sobra
+ * de espaço some e palavra que veio toda minúscula ganha maiúscula.
+ */
+export function nomeApresentavel(nome: string): string {
+  const limpo = String(nome || "")
+    .replace(/[-_/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\s*([,;])\s*/g, "$1 ");
+  // Conectivo fica minúsculo: "Fernandes e Oliveira", não "Fernandes E Oliveira".
+  const LIGACOES = new Set(["e", "de", "da", "do", "das", "dos", "em", "na", "no", "nas", "nos", "a", "o", "as", "os", "com", "para", "por", "ao", "à"]);
+  return limpo
+    .split(" ")
+    .map((palavra, i) => {
+      if (i > 0 && LIGACOES.has(palavra.toLowerCase())) return palavra.toLowerCase();
+      return /^[a-zà-ú]/.test(palavra) ? palavra[0].toUpperCase() + palavra.slice(1) : palavra;
+    })
+    .join(" ");
+}
+
+/**
  * Devolve o card do Paulo para o início e renomeia com a empresa simulada.
  * Usa SQL direto porque são campos que nenhuma outra rotina deve tocar (é reset,
  * não atualização de negócio).
@@ -300,7 +325,7 @@ export function resetSimulationCard(
   leadId: string = SIMULATION_LEAD_ID,
 ): SimulationCard {
   const db = getDb();
-  const nome = String(companyName || "").trim().slice(0, 80) || "Simulação";
+  const nome = nomeApresentavel(companyName).slice(0, 80) || "Simulação";
   // Nome do negócio que está saindo: o cartão de paleta e a proposta dele levam o
   // nome bonito no arquivo, não o slug — sem isso ficam publicados com preço e cor
   // de outra empresa.
