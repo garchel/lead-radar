@@ -19,6 +19,7 @@ import type { StoredLead } from "../store/types";
 import { buildLeadBriefing, type LeadBriefing } from "./briefingService";
 import { WHATSAPP_STYLE_RULES, packageLines, whatsAppify } from "./messageStyle";
 import { cartaoDePacotes } from "./offerCard";
+import { blocoDeExperiencias, experienciasRelevantes, registrarUso } from "./lessonService";
 import { sendOwnerAlert } from "./ownerAlertService";
 import {
   allowedPrices,
@@ -344,6 +345,16 @@ Responda APENAS com a mensagem, sem aspas e sem explicação.`;
 
 function replyPrompt(ctx: AgentContext, inbound: string): string {
   const { briefing } = ctx;
+
+  // Casos reais aprovados pelo Paulo, escolhidos pelo que o lead acabou de escrever.
+  // Ficam no fim do prompt porque é a última coisa lida antes de responder.
+  const licoes = experienciasRelevantes({
+    nicho: String(ctx.lead.category || ""),
+    estagio: String(ctx.lead.pipelineStatus || ""),
+    texto: inbound,
+    limite: 3,
+  });
+  if (licoes.length) registrarUso(licoes.map((l) => l.id));
   return `Você é um vendedor experiente de páginas web para pequenos negócios, respondendo no WhatsApp.
 
 ${briefing.prompt}
@@ -367,6 +378,7 @@ NUNCA ofereça pacote nem cite preço no primeiro contato: primeiro a prévia gr
 Nunca repita a saudação se o histórico já tem uma.
 ${perguntaPreco(inbound) ? blocoDoCartao(briefing.policy) : ""}
 ${ehAfirmacaoCurta(inbound) ? blocoDeConcordancia(briefing) : ""}
+${blocoDeExperiencias(licoes)}
 
 Responda APENAS com a mensagem, sem aspas e sem explicação.`;
 }

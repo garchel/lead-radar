@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { MeetingsPanel } from './MeetingsPanel';
+import { LessonsPanel } from './LessonsPanel';
 import {
   Bot,
   RefreshCw,
@@ -16,6 +17,7 @@ import {
   ArrowRight,
   Plus,
   CalendarDays,
+  BrainCircuit,
 } from 'lucide-react';
 
 /**
@@ -84,12 +86,13 @@ const STATUS_BAR: Record<string, string> = {
   declined: 'bg-rose-400',
 };
 
-type Aba = 'funil' | 'prompt' | 'recebe' | 'ferramentas' | 'reunioes';
+type Aba = 'funil' | 'prompt' | 'recebe' | 'experiencias' | 'ferramentas' | 'reunioes';
 
 const ABAS: Array<{ id: Aba; nome: string; icone: React.ReactNode }> = [
   { id: 'funil', nome: 'Funil', icone: <Waypoints className="w-4 h-4" /> },
   { id: 'prompt', nome: 'Prompt', icone: <FileText className="w-4 h-4" /> },
   { id: 'recebe', nome: 'O que ela recebe', icone: <Inbox className="w-4 h-4" /> },
+  { id: 'experiencias', nome: 'Experiências', icone: <BrainCircuit className="w-4 h-4" /> },
   { id: 'reunioes', nome: 'Reuniões', icone: <CalendarDays className="w-4 h-4" /> },
   { id: 'ferramentas', nome: 'Ferramentas', icone: <Wrench className="w-4 h-4" /> },
 ];
@@ -510,6 +513,9 @@ export const AgentProfilePage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* EXPERIÊNCIAS */}
+      {aba === 'experiencias' && <LessonsPanel />}
 
       {/* REUNIÕES */}
       {aba === 'reunioes' && <MeetingsPanel />}

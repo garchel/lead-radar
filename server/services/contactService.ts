@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import { StoredLead } from "../store/types";
-import { whatsAppify } from "./messageStyle";
+import { ehDocumentoJuridico, whatsAppify } from "./messageStyle";
 import { recordCommunication, getSetting, getCommunicationsByLead, getLeadById } from "../store/db";
 import { primaryAuditHook } from "./siteAuditService";
 import { effectiveWebsiteStatus } from "./presenceService";
@@ -309,8 +309,10 @@ async function deliverWhatsApp(
     };
   }
   const encoding = repairMojibake(message);
-  // Estilo único de saída: sem travessão (marca de IA) e em blocos legíveis.
-  const text = whatsAppify(encoding.text);
+  // Estilo único de saída: sem travessão (marca de IA) e em blocos legíveis — EXCETO
+  // documento: contrato vai como foi escrito, senão o texto entregue não é o texto que o
+  // aceite registrou (e a tabela de CPF/CNPJ vira vírgula).
+  const text = ehDocumentoJuridico(encoding.text) ? encoding.text.replace(/\r\n/g, "\n").trim() : whatsAppify(encoding.text);
 
   // Travas de saída: ambiente de teste, número fictício, freio do dono, rajada e texto
   // de template repetido para outra pessoa. Fica antes de qualquer provider e vale para

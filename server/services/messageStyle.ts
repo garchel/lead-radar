@@ -81,6 +81,18 @@ export function toShortLines(text: string, maxPerLine = 110): string {
 }
 
 /** Pipeline único de estilo: sem travessão, em blocos legíveis. */
+/**
+ * Texto de documento (contrato) NÃO passa pelo estilo de conversa.
+ *
+ * `stripAiDashes` troca travessão por vírgula — ótimo numa mensagem, destrutivo numa tabela:
+ * "CPF ou CNPJ | — |" virou "CPF ou CNPJ | , |". Pior: o contrato entregue deixava de ser
+ * igual ao que gerou o hash do aceite, e o guard de integridade virava enfeite.
+ */
+export function ehDocumentoJuridico(text: string): boolean {
+  const t = String(text || "");
+  return /CONTRATO DE CRIA[\u00c7C][\u00c3A]O E PUBLICA[\u00c7C][\u00c3A]O DE SITE/i.test(t) || /^\s*CONTRATO\b/im.test(t);
+}
+
 export function whatsAppify(text: string): string {
   const withoutDashes = stripAiDashes(text);
   // mensagem curta não precisa virar bloco; bloco longo sim (feedback do Paulo)
