@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   blocoDeExperiencias,
   criarExperiencia,
+  dataDeCorte,
+  desligarColeta,
+  ligarColeta,
   experienciasRelevantes,
   garantirTabelaDeExperiencias,
   listarExperiencias,
@@ -48,7 +51,7 @@ function falar(leadId: string, direction: "inbound" | "outbound", message: strin
     message,
     createdAt: quando,
     sentAt: quando,
-  } as any);
+  });
 }
 
 describe("experiências: curadoria é a regra", () => {
@@ -132,8 +135,53 @@ describe("experiências: curadoria é a regra", () => {
   });
 });
 
+describe("coleta tem data de corte", () => {
+  beforeEach(() => {
+    garantirTabelaDeExperiencias();
+    getDb().prepare("DELETE FROM clara_experiencias").run();
+    criarLead();
+    getDb().prepare("DELETE FROM communications WHERE lead_id = ?").run(LEAD);
+    desligarColeta();
+  });
+
+  it("sem coleta ligada, conversa de teste não vira experiência", () => {
+    falar(LEAD, "inbound", "quanto custa?", 0);
+    falar(LEAD, "outbound", "Fica R$ 899 no Essencial e R$ 1.199 no Profissional.", 1);
+    falar(LEAD, "inbound", "legal", 2);
+
+    expect(dataDeCorte()).toBeNull();
+    const r = proporExperiencias(LEAD);
+    expect(r.criadas).toHaveLength(0);
+    expect(r.motivo).toMatch(/coleta desligada/i);
+  });
+
+  it("ligada agora, o que é de antes do corte fica de fora", () => {
+    falar(LEAD, "inbound", "conversa antiga de teste", -30);
+    falar(LEAD, "outbound", "resposta antiga", -29);
+    falar(LEAD, "inbound", "ainda falando", -28);
+
+    ligarColeta();
+    expect(dataDeCorte()).toBeTruthy();
+
+    const r = proporExperiencias(LEAD);
+    expect(r.criadas).toHaveLength(0);
+  });
+
+  it("ligada, conversa posterior ao corte entra", () => {
+    ligarColeta(new Date(Date.now() - 60 * 60 * 1000).toISOString());
+    falar(LEAD, "inbound", "e o domínio, fica no meu nome?", 0);
+    falar(LEAD, "outbound", "Fica no seu nome, registrado no seu CPF ou CNPJ.", 1);
+    falar(LEAD, "inbound", "bom saber", 2);
+
+    const r = proporExperiencias(LEAD);
+    expect(r.criadas.length).toBeGreaterThanOrEqual(1);
+    expect(r.criadas[0].situacao).toMatch(/domínio/i);
+  });
+});
+
 describe("mineração das conversas", () => {
   beforeEach(() => {
+    ligarColeta(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
     garantirTabelaDeExperiencias();
     getDb().prepare("DELETE FROM clara_experiencias").run();
     criarLead();

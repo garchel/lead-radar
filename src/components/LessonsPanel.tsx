@@ -47,6 +47,7 @@ export const LessonsPanel: React.FC = () => {
   const [erro, setErro] = useState<string | null>(null);
   const [propondo, setPropondo] = useState(false);
   const [resultadoProposta, setResultadoProposta] = useState<string | null>(null);
+  const [coleta, setColeta] = useState<{ ligada: boolean; desde: string | null; explicacao: string } | null>(null);
 
   const [situacao, setSituacao] = useState('');
   const [resposta, setResposta] = useState('');
@@ -68,9 +69,36 @@ export const LessonsPanel: React.FC = () => {
     }
   }, []);
 
+  const carregarColeta = useCallback(async () => {
+    try {
+      const d = await fetch('/api/experiencias/coleta').then((r) => r.json());
+      if (d.success) setColeta({ ligada: d.ligada, desde: d.desde, explicacao: d.explicacao });
+    } catch {
+      /* silencioso: não vale quebrar a tela por isso */
+    }
+  }, []);
+
   useEffect(() => {
     carregar(filtro);
   }, [filtro, carregar]);
+
+  useEffect(() => {
+    carregarColeta();
+  }, [carregarColeta]);
+
+  const alternarColeta = async (ligar: boolean) => {
+    await fetch('/api/experiencias/coleta', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ligar, desde: new Date().toISOString() }),
+    });
+    await carregarColeta();
+    setResultadoProposta(
+      ligar
+        ? 'Coleta ligada a partir de agora. Só conversa nova vira experiência.'
+        : 'Coleta desligada. Nada das conversas atuais entra como experiência.',
+    );
+  };
 
   const propor = async () => {
     setPropondo(true);
@@ -83,7 +111,11 @@ export const LessonsPanel: React.FC = () => {
         body: JSON.stringify({ leads: 25 }),
       }).then((r) => r.json());
       if (d.success) {
-        setResultadoProposta(`${d.criadas.length} experiência(s) nova(s) em ${d.leads} conversa(s).`);
+        setResultadoProposta(
+          d.criadas.length === 0
+            ? d.motivo || 'Nenhuma conversa nova para aprender.'
+            : `${d.criadas.length} experiência(s) nova(s) em ${d.leads} conversa(s).`,
+        );
         setFiltro('sugerida');
         await carregar('sugerida');
       } else setErro(d.error || 'Falha ao propor.');
@@ -152,6 +184,29 @@ export const LessonsPanel: React.FC = () => {
             {propondo ? 'Lendo conversas…' : 'Propor a partir das conversas'}
           </button>
         </div>
+
+        {coleta && (
+          <div
+            className={`mt-3 flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm ${
+              coleta.ligada
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            <Brain className="w-4 h-4 shrink-0" />
+            <span>{coleta.explicacao}</span>
+            <button
+              onClick={() => alternarColeta(!coleta.ligada)}
+              className={`ml-auto px-3 py-1.5 rounded-lg text-xs font-bold ${
+                coleta.ligada
+                  ? 'bg-white border border-amber-300 text-amber-900 hover:bg-amber-100'
+                  : 'bg-emerald-600 text-white hover:bg-emerald-700'
+              }`}
+            >
+              {coleta.ligada ? 'pausar coleta' : 'começar a coletar de verdade'}
+            </button>
+          </div>
+        )}
 
         {resultadoProposta && (
           <p className="mt-3 text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5">

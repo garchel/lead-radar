@@ -1,5 +1,5 @@
 import { getDb } from "../store/schema";
-import { getLeadById } from "../store/db";
+import { getLeadById, getSetting, setSetting } from "../store/db";
 
 /**
  * Experiências da Clara: o que já funcionou e o que travou, em conversa real.
@@ -38,6 +38,41 @@ export interface Experiencia {
 }
 
 let tabelaPronta = false;
+
+/**
+ * Data de corte da coleta.
+ *
+ * Enquanto a Clara só falou com o Paulo e com gente de confiança, nada daquilo é experiência
+ * de venda: é teste de fluxo. Sem corte, o primeiro dia de uso real nasce contaminado por
+ * conversas em que o "cliente" já sabia a resposta.
+ *
+ * Vazio = coleta desligada (nada é proposto). Definido = só conversa posterior à data entra.
+ */
+const CHAVE_CORTE = "experiencias_coleta_desde";
+
+export function dataDeCorte(): string | null {
+  const valor = String(getSetting(CHAVE_CORTE) || "").trim();
+  return valor || null;
+}
+
+export function ligarColeta(quando?: string): string {
+  const data = quando ? new Date(quando) : new Date();
+  const iso = Number.isNaN(data.getTime()) ? new Date().toISOString() : data.toISOString();
+  setSetting(CHAVE_CORTE, iso);
+  return iso;
+}
+
+export function desligarColeta(): void {
+  setSetting(CHAVE_CORTE, "");
+}
+
+/** Comunicação posterior ao corte? Sem corte, nada passa. */
+function dentroDaColeta(quando: string | null | undefined): boolean {
+  const corte = dataDeCorte();
+  if (!corte) return false;
+  if (!quando) return false;
+  return String(quando) >= corte;
+}
 
 export function garantirTabelaDeExperiencias(): void {
   if (tabelaPronta) return;
@@ -215,6 +250,7 @@ function paresDoLead(leadId: string): ParDeConversa[] {
   const pares: ParDeConversa[] = [];
   for (let i = 0; i < linhas.length; i++) {
     if (linhas[i].direction !== "inbound") continue;
+    if (!dentroDaColeta(linhas[i].created_at)) continue;
     const inbound = limparEntrada(String(linhas[i].message || ""));
     if (inbound.length < 3 || ehMensagemIgnoravel(inbound) || ehFraseDeAceite(inbound)) continue;
 
@@ -325,10 +361,19 @@ function ehMensagemIgnoravel(texto: string): boolean {
  * Devolve o que criou e o que já existia (dedupe por nicho + situação normalizada): a mesma
  * lição não pode entrar cinco vezes porque a conversa foi reprocessada.
  */
-export function proporExperiencias(leadId: string): { criadas: Experiencia[]; ignoradas: number } {
+export function proporExperiencias(leadId: string): { criadas: Experiencia[]; ignoradas: number; motivo?: string } {
   garantirTabelaDeExperiencias();
   const lead = getLeadById(leadId);
-  if (!lead) return { criadas: [], ignoradas: 0 };
+  if (!lead) return { criadas: [], ignoradas: 0, motivo: "Lead não encontrado." };
+
+  if (!dataDeCorte()) {
+    return {
+      criadas: [],
+      ignoradas: 0,
+      motivo:
+        "Coleta desligada: as conversas de hoje são testes. Ligue a coleta na data em que começar a falar com leads reais.",
+    };
+  }
 
   const nicho = String(lead.category || "");
   const pares = paresDoLead(leadId);
@@ -376,8 +421,16 @@ export function proporExperiencias(leadId: string): { criadas: Experiencia[]; ig
 }
 
 /** Minera os leads com conversa mais recente (o que a Clara viveu nesta semana). */
-export function proporDosRecentes(limiteDeLeads = 20): { criadas: Experiencia[]; leads: number } {
+export function proporDosRecentes(limiteDeLeads = 20): { criadas: Experiencia[]; leads: number; motivo?: string } {
   garantirTabelaDeExperiencias();
+  if (!dataDeCorte()) {
+    return {
+      criadas: [],
+      leads: 0,
+      motivo:
+        "Coleta desligada: nada das conversas atuais entra como experiência. Ligue a coleta quando começar com leads reais.",
+    };
+  }
   const leads = getDb()
     .prepare(
       `SELECT lead_id, MAX(created_at) AS ultimo, COUNT(*) AS n

@@ -1,6 +1,9 @@
 import { Express, Request, Response } from "express";
 import {
   criarExperiencia,
+  dataDeCorte,
+  desligarColeta,
+  ligarColeta,
   experienciasRelevantes,
   listarExperiencias,
   mudarStatusDaExperiencia,
@@ -20,6 +23,32 @@ import {
  * `GET   /api/experiencias/relevantes?nicho=&texto=&estagio=` — o que entra no prompt agora
  */
 export function registerLessonRoutes(app: Express) {
+  /** Estado da coleta: enquanto vazia, nada das conversas vira experiência. */
+  app.get("/api/experiencias/coleta", (_req: Request, res: Response) => {
+    const desde = dataDeCorte();
+    return res.json({
+      success: true,
+      ligada: Boolean(desde),
+      desde,
+      explicacao: desde
+        ? `Só conversas a partir de ${new Date(desde).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} viram experiência.`
+        : "Coleta desligada: as conversas atuais são testes de fluxo e não viram experiência.",
+    });
+  });
+
+  app.post("/api/experiencias/coleta", (req: Request, res: Response) => {
+    try {
+      if (req.body?.ligar === false) {
+        desligarColeta();
+        return res.json({ success: true, ligada: false, desde: null });
+      }
+      const desde = ligarColeta(typeof req.body?.desde === "string" ? req.body.desde : undefined);
+      return res.json({ success: true, ligada: true, desde });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || "Falha ao mudar a coleta." });
+    }
+  });
+
   app.get("/api/experiencias", (req: Request, res: Response) => {
     try {
       const status = typeof req.query.status === "string" ? (req.query.status as StatusDaExperiencia) : undefined;
@@ -73,10 +102,10 @@ export function registerLessonRoutes(app: Express) {
       const leadId = String(req.body?.leadId || "").trim();
       if (leadId) {
         const r = proporExperiencias(leadId);
-        return res.json({ success: true, criadas: r.criadas, ignoradas: r.ignoradas, leads: 1 });
+        return res.json({ success: true, criadas: r.criadas, ignoradas: r.ignoradas, leads: 1, motivo: r.motivo });
       }
       const r = proporDosRecentes(Number(req.body?.leads || 20));
-      return res.json({ success: true, criadas: r.criadas, leads: r.leads });
+      return res.json({ success: true, criadas: r.criadas, leads: r.leads, motivo: r.motivo });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error?.message || "Falha ao propor experiências." });
     }

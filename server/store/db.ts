@@ -732,6 +732,8 @@ export function recordCommunication(input: {
   toAddress?: string;
   message: string;
   sentAt?: string;
+  /** Data da mensagem. Padrão: agora. Existe para importar/reconstruir histórico. */
+  createdAt?: string;
   externalId?: string;
   hook?: string;
   /** Motivo da falha, quando `status: 'failed'`. */
@@ -753,7 +755,7 @@ export function recordCommunication(input: {
       toAddress: input.toAddress || null,
       message: input.message,
       sentAt: input.sentAt || (input.status === 'sent' ? now : null),
-      createdAt: now,
+      createdAt: input.createdAt || now,
       externalId: input.externalId || null,
       hook: input.hook || null,
       errorDetail: input.errorDetail || null,
