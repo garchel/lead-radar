@@ -240,13 +240,24 @@ incluída. Contrato que não lista o que foi combinado é o começo da discussã
 Se você prometeu "antes e depois" e "convênios", tem que estar ali — o contrato não pode
 listar seção que você não ofereceu nem omitir a que ele aprovou.
 
-2. Pegue o cartão de cobrança e cole como veio:
+2. Cobre com **uma mensagem só**: o QR da entrada com o cartão escrito na legenda e o
+código para colar no banco.
 
 ```
-curl -s "http://localhost:3000/api/agent/cobranca?pacote=profissional&leadId=<id>&fechamento=Podemos começar?"
+curl -s -X POST http://localhost:3000/api/agent/cobranca/enviar \
+  -H "Content-Type: application/json" \
+  -d '{"leadId":"<id>","pacote":"profissional"}'
 ```
 
-3. Peça o comprovante e diga que, com ele, ele entra na fila.
+Isso manda a imagem do QR + o cartão + o código "copia e cola". É o certo porque o cliente
+pode estar lendo no celular — e nesse caso ele **não consegue escanear a própria tela**; sem
+o texto, ele trava.
+
+Se voltar 422 (`sem chave Pix`), mande o cartão em texto (GET /api/agent/cobranca → `cartao`)
+e diga que a chave vem em seguida. Nunca invente chave.
+
+3. Peça o comprovante e diga que, com ele, ele entra na fila. Quando ele mandar a foto do
+comprovante, agradeça e confirme que anotou — mas quem valida o pagamento é o Paulo.
 
 Regras que não se quebram:
 
