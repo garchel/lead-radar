@@ -389,6 +389,8 @@ export function evaluateSendGate(input: {
   purpose: SendPurpose;
   now?: Date;
   settings?: HumanizeSettings;
+  /** Modo teste do dono: pula SÓ a janela de horário (tetos e espaçamento continuam). */
+  ignorarJanela?: boolean;
 }): SendGate {
   const now = input.now || new Date();
   const s = input.settings || getHumanizeSettings();
@@ -408,7 +410,7 @@ export function evaluateSendGate(input: {
   const w = windowFor(input.purpose, s);
 
   // 1) janela de horário
-  if (!isWithinSendWindow(input.purpose, now, s)) {
+  if (!input.ignorarJanela && !isWithinSendWindow(input.purpose, now, s)) {
     const next = nextWindowOpeningAt(input.purpose, now, s).toISOString();
     return {
       ...base,
@@ -502,11 +504,17 @@ export interface PacedResult<T> {
  * digitação. Serializa tudo (um envio por vez): dois pedidos simultâneos não
  * podem sair juntos, senão a pausa não valeria nada.
  */
+/**
+ * `ignorarJanela` existe para UM caso: o Paulo testando o próprio número (lead de
+ * simulação) fora do horário. Nunca deve ser usado com cliente: acordar alguém às 3h com
+ * proposta de site é pior que a proposta não sair.
+ */
 export function runPaced<T>(input: {
   leadId?: string;
   purpose: SendPurpose;
   message: string;
   task: () => Promise<T>;
+  ignorarJanela?: boolean;
 }): Promise<PacedResult<T>> {
   const run = sendChain.then(
     () => runPacedInner(input),
@@ -524,6 +532,7 @@ async function runPacedInner<T>(input: {
   purpose: SendPurpose;
   message: string;
   task: () => Promise<T>;
+  ignorarJanela?: boolean;
 }): Promise<PacedResult<T>> {
   const settings = getHumanizeSettings();
 
@@ -533,14 +542,24 @@ async function runPacedInner<T>(input: {
     return { sent: true, value };
   }
 
-  const gate = evaluateSendGate({ leadId: input.leadId, purpose: input.purpose, settings });
+  const gate = evaluateSendGate({
+    leadId: input.leadId,
+    purpose: input.purpose,
+    settings,
+    ignorarJanela: input.ignorarJanela,
+  });
   if (!gate.allowed) return { sent: false, blocked: gate };
 
   if (gate.waitMs > 0) await sleep(gate.waitMs);
 
   // A espera pode ter atravessado o fim da janela (ex.: 17h59 + 2 min).
-  if (!isWithinSendWindow(input.purpose, new Date(), settings)) {
-    const retry = evaluateSendGate({ leadId: input.leadId, purpose: input.purpose, settings });
+  if (!input.ignorarJanela && !isWithinSendWindow(input.purpose, new Date(), settings)) {
+    const retry = evaluateSendGate({
+      leadId: input.leadId,
+      purpose: input.purpose,
+      settings,
+      ignorarJanela: input.ignorarJanela,
+    });
     return { sent: false, blocked: retry };
   }
 

@@ -146,6 +146,15 @@ export function repairMojibake(text: string): { text: string; repaired: boolean 
 // Timeout para chamadas às APIs de WhatsApp — evita job travado em endpoint lento
 const WHATSAPP_FETCH_TIMEOUT_MS = Number(process.env.WHATSAPP_FETCH_TIMEOUT_MS || 15000);
 
+/**
+ * Mídia tem prazo próprio.
+ *
+ * O gateway precisa baixar o arquivo da URL pública e subir para o WhatsApp — um PDF de
+ * 150 KB passa fácil dos 15 s do texto. Abortar antes disso marcava a mensagem como falha
+ * enquanto o arquivo chegava de fato ao cliente (e a próxima tentativa duplicava o envio).
+ */
+const WHATSAPP_MEDIA_TIMEOUT_MS = Number(process.env.WHATSAPP_MEDIA_TIMEOUT_MS || 90000);
+
 interface SendOutcome {
   detail: string;
   /** `key.id` (Evolution/WhatsMiau) ou `messages[0].id` (Meta) — base do ACK. */
@@ -207,18 +216,23 @@ async function sendViaWhatsmiauMedia(
   const instance = process.env.WHATSMIAU_INSTANCE || "leadradar";
   const mimetype = media.mimetype || "image/png";
 
+  // Só dígitos. O gateway monta o JID com o que recebe: com "+55 61 99525-4732" ele tenta
+  // buscar um usuário que não existe e devolve 500 "failed to get user info" — no texto ele
+  // normaliza sozinho, na mídia não.
+  const destino = String(to || "").replace(/\D/g, "");
+
   const res = await fetch(`${baseUrl}/v1/message/sendMedia/${instance}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: process.env.WHATSMIAU_API_KEY || "" },
     body: JSON.stringify({
-      number: to,
+      number: destino,
       mediatype: mimetype.startsWith("image/") ? "image" : "document",
       mimetype,
       media: media.url,
       fileName: media.fileName,
       caption: media.caption || "",
     }),
-    signal: AbortSignal.timeout(WHATSAPP_FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(WHATSAPP_MEDIA_TIMEOUT_MS),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
@@ -460,7 +474,9 @@ export async function deliverWhatsAppMedia(
   caption: string,
   media: { url: string; fileName: string; mimetype?: string },
   hook?: string,
-  purpose: SendPurpose = "reply"
+  purpose: SendPurpose = "reply",
+  /** Modo teste do dono (lead de simulação): ignora a espera de resposta e a janela. */
+  opts: { semEsperarResposta?: boolean; ignorarJanela?: boolean } = {}
 ): Promise<ContactResult> {
   // Porteiro de direção: imagem também é mensagem. Se a última foi nossa, o lead
   // ainda não respondeu e esta enviaria duas seguidas (foi o que aconteceu com a
@@ -471,7 +487,7 @@ export async function deliverWhatsAppMedia(
     return { channel: "whatsapp", status: "failed", communicationId: id, to, detail: vereditoMidia.motivo, blocked: true };
   }
 
-  if (purpose === "reply" && ultimaMensagemEhNossa(leadId)) {
+  if (purpose === "reply" && !opts.semEsperarResposta && ultimaMensagemEhNossa(leadId)) {
     const id = recordCommunication({
       leadId,
       channel: "whatsapp",
@@ -508,6 +524,7 @@ export async function deliverWhatsAppMedia(
       leadId,
       purpose,
       message: caption,
+      ignorarJanela: opts.ignorarJanela,
       task: () =>
         sendViaWhatsmiauMedia(to, {
           url: media.url,

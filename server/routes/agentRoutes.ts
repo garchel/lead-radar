@@ -32,6 +32,7 @@ import { assinafyConfigurado, criarSignatario, pedirAssinatura, subirDocumento }
 import { gerarPdfDoContrato } from "../services/contractPdf";
 import { hashDoContrato, registrarEnvioDoContrato } from "../services/contractDeliveryService";
 import { cobrancaDaEntrada } from "../services/pixService";
+import { ehLeadDeSimulacao } from "../services/simulationService";
 import {
   aceitesDoLead,
   deveOferecerAssinaturaExterna,
@@ -400,6 +401,13 @@ export function registerAgentRoutes(app: Express) {
         "Leia com calma e, se estiver de acordo, me responde aqui com a frase de aceite que eu te mando.",
       ].join("\n");
 
+      /**
+       * Modo teste do dono: só em lead de simulação (o número do próprio Paulo) e só com
+       * `teste: true`. Serve para ele ver o PDF chegando fora do horário, sem abrir uma
+       * exceção que valha para cliente.
+       */
+      const modoTeste = req.body?.teste === true && ehLeadDeSimulacao(leadId);
+
       const envio = await deliverWhatsAppMedia(
         leadId,
         lead.phone || "",
@@ -407,10 +415,11 @@ export function registerAgentRoutes(app: Express) {
         { url: pdfUrl, fileName: nome, mimetype: "application/pdf" },
         "contrato_pdf",
         "reply",
+        modoTeste ? { semEsperarResposta: true, ignorarJanela: true } : {},
       );
 
       if (envio.status !== "sent") {
-        return res.json({ success: false, envio, pdfUrl, bytes: pdf.length, hash, arquivoLocal: arquivo });
+        return res.json({ success: false, envio, pdfUrl, bytes: pdf.length, hash, arquivoLocal: arquivo, modoTeste });
       }
 
       registrarEnvioDoContrato({ leadId, pacote: pacote.name, hash, canal: "pdf" });
