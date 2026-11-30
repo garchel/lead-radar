@@ -28,6 +28,7 @@ import { verificarAssinatura } from "../services/contractSignature";
 import { assinafyConfigurado, criarSignatario, pedirAssinatura, subirDocumento } from "../services/assinafyService";
 import { gerarPdfDoContrato } from "../services/contractPdf";
 import { hashDoContrato, registrarEnvioDoContrato } from "../services/contractDeliveryService";
+import { cobrancaDaEntrada } from "../services/pixService";
 import {
   aceitesDoLead,
   deveOferecerAssinaturaExterna,
@@ -310,6 +311,76 @@ export function registerAgentRoutes(app: Express) {
     }
   });
 
+  /** PNG do QR da entrada — para o painel mostrar antes de mandar. */
+  app.get("/api/pix/qr.png", async (req: Request, res: Response) => {
+    try {
+      const policy = getCommercialPolicy();
+      const id = String(req.query.pacote || "").toLowerCase();
+      const pacote = policy.packages.find((p) => p.id === id || p.name.toLowerCase() === id);
+      if (!pacote) return res.status(400).json({ success: false, error: "Informe pacote." });
+      const cobranca = await cobrancaDaEntrada(policy, pacote);
+      if (!cobranca.qrArquivo) return res.status(422).json({ success: false, error: cobranca.aviso || "Sem chave Pix." });
+      res.setHeader("Cache-Control", "no-store");
+      return res.sendFile(cobranca.qrArquivo);
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || "Falha ao gerar o QR." });
+    }
+  });
+
+  /**
+   * Manda a cobrança da entrada como UMA mensagem: imagem do QR com o cartão escrito
+   * na legenda + o código copia e cola.
+   *
+   * É de propósito uma mensagem só: duas seguidas (cartão, depois QR) quebram a regra da
+   * casa e o cliente responde "recebi dois, qual é o certo?".
+   */
+  app.post("/api/agent/cobranca/enviar", async (req: Request, res: Response) => {
+    try {
+      const policy = getCommercialPolicy();
+      const leadId = String(req.body?.leadId || "");
+      if (!leadId) return res.status(400).json({ success: false, error: "Informe leadId." });
+      const lead = getLeadById(leadId);
+      if (!lead) return res.status(404).json({ success: false, error: "Lead não encontrado." });
+
+      const id = String(req.body?.pacote || "").toLowerCase();
+      const pacote = policy.packages.find((p) => p.id === id || p.name.toLowerCase() === id);
+      if (!pacote) return res.status(400).json({ success: false, error: "Informe pacote." });
+
+      const cobranca = await cobrancaDaEntrada(policy, pacote, { leadId });
+      if (!cobranca.brcode) {
+        return res.status(422).json({
+          success: false,
+          error: cobranca.aviso || "Sem chave Pix cadastrada.",
+          comoResolver: "Cadastre a chave em Agentes → Empresa e tente de novo.",
+        });
+      }
+      if (!cobranca.qrUrl) {
+        return res.status(422).json({
+          success: false,
+          error: "O QR foi gerado, mas não há URL pública para o WhatsApp buscar a imagem.",
+          comoResolver: "Publique as prévias (Cloudflare Pages) ou use o código copia e cola em texto.",
+          brcode: cobranca.brcode,
+        });
+      }
+
+      const cartao = cartaoDeCobranca(policy, pacote, { leadId });
+      const caption = [cartao, "", "Ou copie e cole este código no seu banco:", cobranca.brcode].join("\n");
+
+      const envio = await deliverWhatsAppMedia(
+        leadId,
+        lead.phone || "",
+        caption,
+        { url: cobranca.qrUrl, fileName: `pix-entrada-${pacote.id}.png`, mimetype: "image/png" },
+        "cobranca_pix",
+        "reply",
+      );
+
+      return res.json({ success: envio.status !== "failed", envio, cobranca, legenda: caption });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || "Falha ao enviar a cobrança." });
+    }
+  });
+
   /**
    * Manda o contrato para assinatura no Assinafy e devolve o que foi criado.
    *
@@ -467,7 +538,7 @@ export function registerAgentRoutes(app: Express) {
    * simulação (chave fictícia) ou quando existe chave real cadastrada; sem isso,
    * o cartão manda o cliente aguardar o Paulo em vez de arriscar um Pix errado.
    */
-  app.get("/api/agent/cobranca", (req: Request, res: Response) => {
+  app.get("/api/agent/cobranca", async (req: Request, res: Response) => {
     try {
       const policy = getCommercialPolicy();
       const id = String(req.query.pacote || "").toLowerCase();
@@ -498,6 +569,9 @@ export function registerAgentRoutes(app: Express) {
             : "Chave Pix ainda não cadastrada (pixKey vazia na política): o Paulo precisa enviar a chave ao cliente.",
         },
         cartao: cartaoDeCobranca(policy, pacote, { leadId, fechamento }),
+        // BR Code + QR da ENTRADA: o cliente escolhe ler o quadradinho ou colar o texto.
+        // Sem chave cadastrada, volta o aviso e nada de cobrança inventada.
+        cobranca: await cobrancaDaEntrada(policy, pacote, { leadId }),
       });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error?.message || "Falha ao montar a cobrança." });

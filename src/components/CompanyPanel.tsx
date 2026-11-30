@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Building2, CheckCircle2, Circle, Save, X } from 'lucide-react';
+import { AlertCircle, Building2, CheckCircle2, Circle, Copy, Check, Save, X, QrCode } from 'lucide-react';
 
 /**
  * Empresa: os dados que saem no contrato e na cobrança.
@@ -46,6 +46,8 @@ export const CompanyPanel: React.FC = () => {
   const [pixKey, setPixKey] = useState('');
   const [pixHolder, setPixHolder] = useState('');
   const [salvo, setSalvo] = useState(false);
+  const [cobrancas, setCobrancas] = useState<Record<string, { valor: number; brcode: string; aviso?: string }>>({});
+  const [copiado, setCopiado] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
 
@@ -66,6 +68,41 @@ export const CompanyPanel: React.FC = () => {
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  const carregarCobrancas = useCallback(async () => {
+    try {
+      const pacotes = ['essencial', 'profissional'];
+      const pares = await Promise.all(
+        pacotes.map((p) => fetch(`/api/agent/cobranca?pacote=${p}`).then((r) => r.json()).catch(() => null)),
+      );
+      const mapa: Record<string, { valor: number; brcode: string; aviso?: string }> = {};
+      pares.forEach((d, i) => {
+        if (!d?.success) return;
+        mapa[pacotes[i]] = {
+          valor: d.cobranca?.valor ?? d.parcelas?.[0]?.valor ?? 0,
+          brcode: d.cobranca?.brcode || '',
+          aviso: d.cobranca?.aviso,
+        };
+      });
+      setCobrancas(mapa);
+    } catch {
+      /* silencioso */
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarCobrancas();
+  }, [carregarCobrancas]);
+
+  const copiar = async (texto: string, chave: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiado(chave);
+      setTimeout(() => setCopiado(null), 1500);
+    } catch {
+      setErro('Não consegui copiar. Selecione o texto manualmente.');
+    }
+  };
 
   const salvar = async () => {
     setErro(null);
@@ -88,6 +125,7 @@ export const CompanyPanel: React.FC = () => {
       setSalvo(true);
       setTimeout(() => setSalvo(false), 2500);
       await carregar();
+      await carregarCobrancas();
     } catch {
       setErro('Falha ao salvar.');
     }
@@ -198,6 +236,53 @@ export const CompanyPanel: React.FC = () => {
             <Save className="w-4 h-4" /> Salvar
           </button>
           {salvo && <span className="text-sm text-emerald-700 font-semibold">Salvo.</span>}
+        </div>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <QrCode className="w-4 h-4 text-indigo-600" />
+          <h3 className="font-bold text-slate-900 text-sm">Cobrança da entrada</h3>
+          <span className="text-xs text-slate-500">
+            o cliente lê o QR ou copia o código — os dois são o mesmo Pix
+          </span>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+          {(['essencial', 'profissional'] as const).map((pacote) => {
+            const c = cobrancas[pacote];
+            if (!c) return null;
+            if (!c.brcode) {
+              return (
+                <div key={pacote} className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <b className="capitalize">{pacote}</b>: {c.aviso || 'sem chave Pix cadastrada'}
+                </div>
+              );
+            }
+            return (
+              <div key={pacote} className="rounded-lg border border-slate-200 p-3 flex gap-3 items-start">
+                <img
+                  src={`/api/pix/qr.png?pacote=${pacote}&t=${salvo ? 'novo' : 'atual'}`}
+                  alt={`QR Pix da entrada do pacote ${pacote}`}
+                  className="w-28 h-28 rounded border border-slate-200 bg-white"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-600 capitalize">{pacote}</div>
+                  <div className="text-lg font-bold text-slate-900">
+                    R$ {c.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[11px] text-slate-500">entrada, abatida do total</div>
+                  <button
+                    onClick={() => copiar(c.brcode, pacote)}
+                    className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
+                  >
+                    {copiado === pacote ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    {copiado === pacote ? 'copiado' : 'copiar código'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
