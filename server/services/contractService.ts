@@ -163,9 +163,9 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
   blocos.push({
     tipo: "lista",
     itens: [
-      `O prazo de entrega é de ${policy.deliveryDays[0]} a ${policy.deliveryDays[1]} dias úteis, contados do dia útil seguinte ao que ocorrer por último: (i) o recebimento da entrada prevista na cláusula 4; e (ii) o recebimento de todo o conteúdo necessário (textos, fotos, logotipo e informações de contato).`,
-      "Atraso do CONTRATANTE no envio do conteúdo desloca o prazo na mesma proporção, sem qualquer ônus para a CONTRATADA.",
-      "Cada rodada de ajuste solicitada após a publicação reinicia a contagem em até 2 (dois) dias úteis.",
+      `Entrega em ${policy.deliveryDays[0]} a ${policy.deliveryDays[1]} dias úteis, contados do dia útil seguinte ao último destes fatos: entrada paga (cláusula 4) e conteúdo recebido (textos, fotos, logotipo e contato).`,
+      "Atraso no envio do conteúdo desloca o prazo na mesma proporção.",
+      "Cada rodada de ajuste após a publicação acrescenta até 2 dias úteis.",
     ],
   });
 
@@ -178,11 +178,11 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
   blocos.push({
     tipo: "lista",
     itens: [
-      `A entrada de ${brl(entrada.valor)} reserva a vaga na fila de produção e é abatida do valor total, não sendo valor adicional.`,
-      "O saldo é devido quando o site estiver pronto e no ar, em endereço provisório da CONTRATADA, e antes da publicação no domínio do CONTRATANTE.",
-      "Não há mensalidade obrigatória. Serviços de manutenção, quando contratados, são objeto de contrato próprio.",
-      "Os pagamentos são feitos por Pix, para a chave indicada pela CONTRATADA. A CONTRATADA não solicita senha, código de verificação ou dados de cartão em nenhuma hipótese.",
-      "Emitida a nota fiscal do serviço, o CONTRATANTE recebe a via em meio eletrônico.",
+      `A entrada de ${brl(entrada.valor)} reserva a vaga na fila e abate o total: não é valor adicional.`,
+      "O saldo é devido com o site pronto e no ar, antes da publicação no domínio do CONTRATANTE.",
+      "Não há mensalidade obrigatória; manutenção é contrato à parte.",
+      "Pagamento por Pix, para a chave informada pela CONTRATADA. A CONTRATADA nunca pede senha, código ou dados de cartão.",
+      "A nota fiscal é enviada em meio eletrônico.",
     ],
   });
 
@@ -190,10 +190,10 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
   blocos.push({
     tipo: "lista",
     itens: [
-      `O CONTRATANTE tem ${policy.garantiaDias} dias corridos, contados da publicação do site, para desistir do contrato sem necessidade de justificar, nos termos do art. 49 do Código de Defesa do Consumidor.`,
-      "Exercido o direito, a CONTRATADA devolve integralmente os valores pagos, em até 10 (dez) dias úteis, e retira o site do ar.",
-      "Desistência antes do início da produção: a entrada é devolvida integralmente, sem retenção.",
-      "A devolução integral do valor e a retirada do ar são a única consequência do exercício da garantia, ressalvado o disposto na cláusula 6.",
+      `O CONTRATANTE tem ${policy.garantiaDias} dias corridos, contados da publicação, para desistir sem justificar (art. 49 do CDC).`,
+      "Nesse caso a CONTRATADA devolve tudo o que foi pago, em até 10 dias úteis, e retira o site do ar.",
+      "Desistência antes da produção: a entrada volta integralmente, sem retenção.",
+      "A devolução e a retirada do ar são a consequência única da garantia, ressalvada a cláusula 6.",
     ],
   });
 
@@ -201,11 +201,11 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
   blocos.push({
     tipo: "lista",
     itens: [
-      "Os textos, as imagens produzidas e o código do site são de autoria da CONTRATADA, nos termos da Lei 9.610/98.",
-      "A cessão dos direitos de uso e a transferência do domínio ao CONTRATANTE ocorrem somente depois de cumpridos, cumulativamente: (i) o decurso do prazo de garantia da cláusula 5; e (ii) a quitação integral do preço da cláusula 4.",
-      "Até o cumprimento dessas duas condições, o site permanece publicado em endereço provisório da CONTRATADA, em licença de avaliação: o CONTRATANTE pode acessar, testar e divulgar o endereço, mas não recebe o domínio, o código-fonte nem os arquivos originais.",
-      "A reprodução total ou parcial do site, dos textos ou das imagens, por qualquer meio, inclusive por ferramenta de inteligência artificial, antes da cessão prevista no item 2, é uso não autorizado e sujeita o infrator às medidas previstas na Lei 9.610/98, independentemente da devolução tratada na cláusula 5.",
-      "Após a cessão, o CONTRATANTE pode usar o site livremente para o seu negócio, vedada a revenda do mesmo material a terceiros como serviço de criação.",
+      "Textos, imagens produzidas e código são de autoria da CONTRATADA (Lei 9.610/98).",
+      "A cessão dos direitos de uso e o domínio passam ao CONTRATANTE só depois de dois fatos, juntos: fim da garantia (cláusula 5) e quitação integral do preço (cláusula 4).",
+      "Até lá o site fica no endereço provisório, em licença de avaliação: pode acessar, testar e divulgar o link, mas não recebe domínio, código-fonte nem arquivos.",
+      "Reproduzir o site, os textos ou as imagens antes da cessão, inclusive por inteligência artificial, é uso não autorizado (Lei 9.610/98).",
+      "Depois da cessão, o uso é livre para o negócio, vedada a revenda do mesmo material como serviço de criação.",
     ],
   });
 
@@ -213,9 +213,9 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
   blocos.push({
     tipo: "lista",
     itens: [
-      "O registro do domínio é feito no nome do CONTRATANTE, que é o seu titular e responde pelo custo anual de renovação junto ao registrador.",
-      "Durante a avaliação, a hospedagem fica na conta da CONTRATADA. Depois da cessão, a hospedagem pode ser mantida pela CONTRATADA em contrato de manutenção ou transferida ao CONTRATANTE.",
-      "A CONTRATADA não responde por indisponibilidade causada por registrador, provedor de hospedagem ou serviço de terceiro.",
+      "O domínio é registrado no nome do CONTRATANTE, que responde pela renovação anual.",
+      "Durante a avaliação a hospedagem fica na conta da CONTRATADA; depois, pode ser mantida por manutenção ou transferida.",
+      "A CONTRATADA não responde por indisponibilidade de registrador, hospedagem ou serviço de terceiro.",
     ],
   });
 
@@ -223,9 +223,9 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
   blocos.push({
     tipo: "lista",
     itens: [
-      "Fornecer, em até 5 (cinco) dias úteis da aprovação, os textos, fotos, logotipo e informações de contato necessários.",
-      "Responder pela veracidade das informações e por possuir autorização de uso das imagens enviadas, inclusive direitos de imagem de terceiros.",
-      "Indicar um único responsável pelas aprovações, cujo aceite vincula o CONTRATANTE.",
+      "Enviar em até 5 dias úteis da aprovação os textos, fotos, logotipo e contato.",
+      "Responder pela veracidade das informações e pela autorização das imagens enviadas.",
+      "Indicar um único responsável pelas aprovações.",
     ],
   });
 
@@ -245,7 +245,7 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
   blocos.push({
     tipo: "paragrafo",
     texto:
-      "A responsabilidade da CONTRATADA por qualquer dano decorrente deste contrato limita-se ao valor efetivamente pago pelo serviço contratado, ressalvadas as hipóteses de dolo e de vedação legal. A CONTRATADA não responde por lucros cessantes, perda de oportunidade ou resultado comercial do negócio do CONTRATANTE.",
+      "A responsabilidade da CONTRATADA limita-se ao valor efetivamente pago, ressalvados dolo e vedação legal. Não responde por lucros cessantes, perda de oportunidade ou resultado comercial do negócio.",
   });
 
   blocos.push({ tipo: "titulo", texto: "11. Proteção de dados" });
@@ -269,14 +269,14 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
   blocos.push({
     tipo: "paragrafo",
     texto:
-      "As partes concordam que este contrato pode ser aceito por meio eletrônico, inclusive por mensagem em aplicativo de mensagens, com registro de data, hora e do número de telefone de origem, tendo a mesma validade da assinatura manuscrita, nos termos do art. 10, §2º, da Medida Provisória nº 2.200-2/2001. O texto recebido pelo CONTRATANTE é idêntico ao deste documento.",
+      "Este contrato pode ser aceito por meio eletrônico, inclusive por mensagem em aplicativo, com registro de data, hora e telefone de origem, com a mesma validade da assinatura manuscrita (art. 10, §2º, da MP 2.200-2/2001). O texto recebido é idêntico a este documento.",
   });
 
   blocos.push({ tipo: "titulo", texto: "14. Disposições gerais e foro" });
   blocos.push({
     tipo: "paragrafo",
     texto:
-      "Este contrato é regido pelas leis brasileiras. As partes elegem o foro da comarca de Brasília/DF para dirimir controvérsias, com renúncia a qualquer outro, por mais privilegiado que seja, ressalvado o direito do consumidor de demandar em seu domicílio. A tolerância quanto ao descumprimento de qualquer cláusula não constitui novação.",
+      "Regido pelas leis brasileiras. Fica eleito o foro de Brasília/DF, ressalvado o direito do consumidor de demandar em seu domicílio. Tolerar um descumprimento não cria novação.",
   });
   blocos.push({ tipo: "paragrafo", texto: "E, por estarem de acordo, as partes firmam o presente em duas vias de igual teor." });
 
@@ -324,10 +324,9 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
         doc: qualificacao(dados.contratanteDoc, rotuloDoDocumento(dados.contratanteDoc)),
       },
     ],
-    testemunhas: [
-      { papel: "Testemunha 1" },
-      { papel: "Testemunha 2" },
-    ],
+    // Sem testemunhas: em ticket baixo elas não agregam prova — o aceite eletrônico
+    // registrado (cláusula 13) é o que se usa se houver discussão. Duas linhas em branco
+    // só aumentam o documento e sugerem que ele está incompleto.
   });
 
 

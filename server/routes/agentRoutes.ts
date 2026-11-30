@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { getLeadById, getProjects, getSetting, setSetting, upsertLead } from "../store/db";
+import { getDb } from "../store/schema";
 import { buildLeadBriefing } from "../services/briefingService";
 import { contextoDaConversa } from "../services/conversationContextService";
 import { freioLigado } from "../services/outboundGuard";
@@ -334,6 +335,33 @@ export function registerAgentRoutes(app: Express) {
       const montado = dadosDoContrato({ ...req.body, leadId });
       if ("erro" in montado) return res.status(400).json({ success: false, error: montado.erro });
       const { dados, pacote } = montado;
+
+      /**
+       * Idempotência: o mesmo contrato não sai duas vezes.
+       *
+       * Sem isso, um retry (ou o monitor acordando a cada minuto) reenviava o contrato em
+       * loop — 13 PDFs em 45 minutos num teste. Cliente que recebe o mesmo contrato cinco
+       * vezes conclui que o sistema está quebrado, e razão ele tem.
+       *
+       * Reenvio legítimo (contrato corrigido, cliente pediu de novo) usa `reenviar: true`.
+       */
+      if (req.body?.reenviar !== true) {
+        const jaEntregue = (getDb()
+          .prepare(
+            `SELECT created_at FROM communications
+              WHERE lead_id = ? AND hook = 'contrato_pdf' AND status = 'sent'
+              ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+          )
+          .get(leadId) as any) || null;
+        if (jaEntregue) {
+          return res.status(409).json({
+            success: false,
+            jaEnviado: true,
+            enviadoEm: jaEntregue.created_at,
+            error: "Este contrato já foi enviado. Use reenviar:true se for para mandar de novo.",
+          });
+        }
+      }
 
       // Mesma trava da cobrança: contrato de pacote diferente do aceito não sai.
       const aceite = aceitesDoLead(leadId)[0];

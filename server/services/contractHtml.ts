@@ -91,7 +91,7 @@ export function renderizarHtml(
 <style>
   @page { size: A4; margin: 18mm 18mm 16mm 20mm; }
   * { box-sizing: border-box; }
-  body { font-family: Georgia, "Times New Roman", serif; font-size: 10.2pt; line-height: 1.45; color: #16181d; margin: 0; padding: 0; }
+  body { font-family: Georgia, "Times New Roman", serif; font-size: 10.4pt; line-height: 1.62; color: #16181d; margin: 0; padding: 0; }
   header.doc { border-bottom: 2px solid #16181d; padding-bottom: 9px; margin-bottom: 16px; }
   .marca { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; letter-spacing: .16em; text-transform: uppercase; color: #5b6270; }
   header.doc h1 { font-size: 15pt; margin: 5px 0 2px; }
@@ -112,13 +112,13 @@ export function renderizarHtml(
           margin-top: 4px; }
   h2 + table, h2 + p + table { page-break-inside: avoid; }
   h2 { font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; text-transform: uppercase; letter-spacing: .08em;
-       margin: 15px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #d6d9df; page-break-after: avoid; }
-  h3 { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.4pt; margin: 12px 0 4px; page-break-after: avoid; }
-  p { margin: 0 0 7px; text-align: justify; }
-  ul { margin: 0 0 9px; padding-left: 18px; }
-  li { margin-bottom: 3px; text-align: justify; }
-  table { width: 100%; border-collapse: collapse; font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; margin: 7px 0 10px; page-break-inside: avoid; }
-  th, td { border: 1px solid #cfd3da; padding: 5px 8px; text-align: left; vertical-align: top; }
+       margin: 22px 0 9px; padding-bottom: 4px; border-bottom: 1px solid #d6d9df; page-break-after: avoid; }
+  h3 { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.6pt; margin: 16px 0 6px; page-break-after: avoid; }
+  p { margin: 0 0 11px; text-align: justify; }
+  ul { margin: 0 0 14px; padding-left: 20px; }
+  li { margin-bottom: 7px; text-align: justify; }
+  table { width: 100%; border-collapse: collapse; font-family: "Segoe UI", Arial, sans-serif; font-size: 9.2pt; margin: 10px 0 14px; page-break-inside: avoid; }
+  th, td { border: 1px solid #cfd3da; padding: 8px 10px; text-align: left; vertical-align: top; }
   th { background: #eef0f3; font-weight: 600; }
   tbody tr td:first-child { width: 30%; color: #40454f; font-weight: 600; }
   table.sem-cabecalho thead { display: none; }

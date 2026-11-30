@@ -180,10 +180,10 @@ describe("contrato com cara de contrato", () => {
     expect(assinatura).toBeGreaterThan(anexo);
   });
 
-  it("tem testemunhas, como contrato de verdade", () => {
+  it("não pede testemunhas: ticket baixo não ganha prova com elas", () => {
     const blocos: any[] = documentoDoContrato(dados as any);
     const assinatura = blocos.find((b: any) => b.tipo === "assinatura") as any;
-    expect(assinatura.testemunhas).toHaveLength(2);
+    expect(assinatura.testemunhas ?? []).toHaveLength(0);
   });
 
   it("rótulo do documento segue o número: 11 dígitos é CPF, 14 é CNPJ", () => {
@@ -220,7 +220,7 @@ describe("contrato com cara de contrato", () => {
       pacote: ESSENCIAL,
       policy,
     } as any);
-    expect(texto).toContain("TESTEMUNHAS");
+    expect(texto).not.toContain("TESTEMUNHAS");
     expect(texto).toContain("CONTRATANTE");
     expect(texto).toMatch(/Brasília\/DF, 30\/11\/2026/);
     expect(texto).toContain("_____");
