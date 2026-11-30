@@ -55,7 +55,7 @@ import { montarCatalogoDeNichos } from "../services/nichoCatalogoService";
 import { pagesConfigured, publishPreviews } from "../services/pagesService";
 import { buildPalettePreview, publishPaletteCard, sendPalettePreview } from "../services/paletteService";
 import { generateProposalPdf, proposalFileName, publishProposal } from "../services/proposalService";
-import { deliverWhatsAppMedia } from "../services/contactService";
+import { deliverWhatsAppMedia, sendWhatsApp } from "../services/contactService";
 import { generateMonthlyReportPdf, monthlyNumbers, monthlyReportFileName } from "../services/monthlyReportService";
 import { CATALOGO, bodyFonts, curatedPairs, suggestDisplays, suggestPairs, titleFonts } from "../services/fontCatalog";
 import {
@@ -364,9 +364,11 @@ export function registerAgentRoutes(app: Express) {
       }
 
       const cartao = cartaoDeCobranca(policy, pacote, { leadId });
-      const caption = [cartao, "", "Ou copie e cole este código no seu banco:", cobranca.brcode].join("\n");
+      // Parte 1: o cartão + o QR. A legenda diz que o código vem logo abaixo — quem está no
+      // celular não consegue escanear a própria tela e precisa saber que há outra saída.
+      const caption = [cartao, "", "Se preferir colar no seu banco, o código vem na mensagem seguinte."].join("\n");
 
-      const envio = await deliverWhatsAppMedia(
+      const envioImagem = await deliverWhatsAppMedia(
         leadId,
         lead.phone || "",
         caption,
@@ -375,7 +377,30 @@ export function registerAgentRoutes(app: Express) {
         "reply",
       );
 
-      return res.json({ success: envio.status !== "failed", envio, cobranca, legenda: caption });
+      if (envioImagem.status === "failed") {
+        return res.json({ success: false, envio: envioImagem, cobranca, legenda: caption });
+      }
+
+      // Parte 2: o código SOZINHO, em mensagem própria.
+      //
+      // Legenda de imagem não se copia: no WhatsApp, apertar e segurar a foto abre
+      // "responder/encaminhar/apagar", não "copiar texto". O cliente que quer colar no banco
+      // ficaria sem saída. Por isso aqui se abre a única exceção deliberada à regra de não
+      // mandar duas mensagens seguidas: é uma cobrança, não uma conversa.
+      const enviarCodigo = req.body?.semCodigo === true ? false : true;
+      let envioCodigo: any = null;
+      if (enviarCodigo) {
+        await new Promise((r) => setTimeout(r, 2500));
+        envioCodigo = await sendWhatsApp(lead, cobranca.brcode, "cobranca_pix_codigo", "reply");
+      }
+
+      return res.json({
+        success: envioCodigo ? envioCodigo.status === "sent" : true,
+        imagem: envioImagem,
+        codigo: envioCodigo,
+        cobranca,
+        legenda: caption,
+      });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error?.message || "Falha ao enviar a cobrança." });
     }

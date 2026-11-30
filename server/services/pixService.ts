@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import QRCode from "qrcode";
 import type { CommercialPolicy, CommercialPackage } from "./commercialPolicy";
-import { planoDePagamento } from "./paymentPlan";
+import { chavePixPara, planoDePagamento } from "./paymentPlan";
 import { previewsDir, resolvePublicBaseUrl } from "./previewService";
 import { pagesConfigured, publishPreviews } from "./pagesService";
 
@@ -135,7 +135,9 @@ export async function cobrancaDaEntrada(
   pacote: CommercialPackage,
   opts: { leadId?: string; txid?: string } = {},
 ): Promise<CobrancaPix> {
-  const chave = String(policy.pixKey || "").trim();
+  // A MESMA chave que vai no cartão: lead de simulação usa a chave fictícia, cliente real usa
+  // a real. Se o texto e o QR divergirem, o cliente paga para um lugar e lê outro.
+  const chave = String(chavePixPara(policy, opts.leadId).chave || "").trim();
   const plano = planoDePagamento(policy, pacote);
   const valor = plano.parcelas[0].valor;
 

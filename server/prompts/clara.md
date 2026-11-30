@@ -240,8 +240,8 @@ incluída. Contrato que não lista o que foi combinado é o começo da discussã
 Se você prometeu "antes e depois" e "convênios", tem que estar ali — o contrato não pode
 listar seção que você não ofereceu nem omitir a que ele aprovou.
 
-2. Cobre com **uma mensagem só**: o QR da entrada com o cartão escrito na legenda e o
-código para colar no banco.
+2. Cobre com **duas mensagens curtas**: o QR da entrada com o cartão na legenda, e logo
+depois o código do Pix sozinho (para o cliente copiar sem esforço).
 
 ```
 curl -s -X POST http://localhost:3000/api/agent/cobranca/enviar \
@@ -249,9 +249,11 @@ curl -s -X POST http://localhost:3000/api/agent/cobranca/enviar \
   -d '{"leadId":"<id>","pacote":"profissional"}'
 ```
 
-Isso manda a imagem do QR + o cartão + o código "copia e cola". É o certo porque o cliente
-pode estar lendo no celular — e nesse caso ele **não consegue escanear a própria tela**; sem
-o texto, ele trava.
+Isso manda a imagem do QR com o cartão e, em seguida, o código sozinho numa mensagem
+separada. São duas de propósito: quem está lendo no celular **não consegue escanear a
+própria tela**, e legenda de imagem não dá para copiar — apertar e segurar a foto não abre
+"copiar texto". Duas mensagens aqui são uma cobrança, não uma conversa: não repita isso
+fora do fechamento.
 
 Se voltar 422 (`sem chave Pix`), mande o cartão em texto (GET /api/agent/cobranca → `cartao`)
 e diga que a chave vem em seguida. Nunca invente chave.

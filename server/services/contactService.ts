@@ -438,9 +438,20 @@ function registroDeImagem(media: { fileName: string }, caption: string): string 
   return `[imagem] ${media.fileName}\n\n${caption}`;
 }
 
+/**
+ * A última mensagem que REALMENTE saiu foi nossa?
+ *
+ * Só conta mensagem entregue. Tentativa que falhou, foi bloqueada ou ficou pendente não
+ * chegou ao cliente — tratá-la como "nossa" travava a conversa para sempre: cada tentativa
+ * bloqueada gravava mais uma linha "nossa" no histórico, e a próxima também era bloqueada.
+ * Efeito prático: a Clara ficava muda com o cliente esperando resposta.
+ */
 export function ultimaMensagemEhNossa(leadId: string): boolean {
   const historico = getCommunicationsByLead(leadId);
-  return historico[0]?.direction === "outbound";
+  const ultimaQueConta = historico.find(
+    (c) => c.direction === "inbound" || (c.direction === "outbound" && (c.status === "sent" || c.status === "delivered")),
+  );
+  return ultimaQueConta?.direction === "outbound";
 }
 
 export async function deliverWhatsAppMedia(
