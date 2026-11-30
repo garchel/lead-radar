@@ -31,8 +31,28 @@ export interface CommercialPackage {
   bestFor: string;
 }
 
+/**
+ * Quem contrata pelo outro lado: o Paulo.
+ *
+ * Enquanto não há CNPJ, ele vende como pessoa física — e aí o contrato precisa do CPF, do
+ * nome completo e da cidade dele, não de um CNPJ em branco. Guardar isso aqui evita o
+ * contrato sair com "CPF ou CNPJ: —" para o cliente assinar.
+ */
+export interface EmpresaDaPolicy {
+  tipo: "pf" | "pj";
+  /** Nome completo (PF) ou razão social (PJ). */
+  nome: string;
+  /** CPF ou CNPJ, como vai no contrato. */
+  documento: string;
+  endereco: string;
+  email: string;
+  telefone: string;
+  cidade: string;
+}
+
 export interface CommercialPolicy {
   companyName: string;
+  empresa: EmpresaDaPolicy;
   /** Como o agente se apresenta (funcionário, nunca IA). */
   agentRole: string;
   packages: CommercialPackage[];
@@ -157,9 +177,18 @@ export const DEFAULT_POLICY: CommercialPolicy = {
   entradaFixa: 150,
   garantiaDias: 7,
   manutencaoMensal: 0,
+  empresa: {
+    tipo: "pf",
+    nome: "",
+    documento: "",
+    endereco: "",
+    email: "",
+    telefone: "",
+    cidade: "",
+  },
   pixKey: "",
   pixKeyTeste: "vertice-teste@exemplo.com",
-  pixHolder: "Vértice Páginas Web",
+  pixHolder: "",
   extraRules: [
     "Nunca diga que é IA, bot, assistente virtual ou automação.",
     "Nunca prometa prazo menor que o combinado, desconto ou brinde.",
@@ -196,6 +225,19 @@ export function mergePolicy(base: CommercialPolicy, patch: any): CommercialPolic
     ...(Number.isFinite(Number(patch.entradaFixa)) ? { entradaFixa: Math.max(0, Number(patch.entradaFixa)) } : {}),
     ...(Number.isFinite(Number(patch.garantiaDias)) ? { garantiaDias: Math.max(0, Math.round(Number(patch.garantiaDias))) } : {}),
     ...(Number.isFinite(Number(patch.manutencaoMensal)) ? { manutencaoMensal: Math.max(0, Number(patch.manutencaoMensal)) } : {}),
+    ...(patch.empresa && typeof patch.empresa === "object"
+      ? {
+          empresa: {
+            tipo: (patch.empresa as any).tipo === "pj" ? "pj" : "pf",
+            nome: String((patch.empresa as any).nome || "").trim(),
+            documento: String((patch.empresa as any).documento || "").trim(),
+            endereco: String((patch.empresa as any).endereco || "").trim(),
+            email: String((patch.empresa as any).email || "").trim(),
+            telefone: String((patch.empresa as any).telefone || "").trim(),
+            cidade: String((patch.empresa as any).cidade || "").trim(),
+          },
+        }
+      : {}),
     ...(typeof patch.pixKey === "string" ? { pixKey: patch.pixKey.trim() } : {}),
     ...(typeof patch.pixKeyTeste === "string" ? { pixKeyTeste: patch.pixKeyTeste.trim() } : {}),
     ...(typeof patch.pixHolder === "string" ? { pixHolder: patch.pixHolder.trim() } : {}),

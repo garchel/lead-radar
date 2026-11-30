@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { MeetingsPanel } from './MeetingsPanel';
 import { LessonsPanel } from './LessonsPanel';
+import { CompanyPanel } from './CompanyPanel';
 import {
   Bot,
   RefreshCw,
@@ -18,6 +19,7 @@ import {
   Plus,
   CalendarDays,
   BrainCircuit,
+  Building2,
 } from 'lucide-react';
 
 /**
@@ -86,7 +88,7 @@ const STATUS_BAR: Record<string, string> = {
   declined: 'bg-rose-400',
 };
 
-type Aba = 'funil' | 'prompt' | 'recebe' | 'experiencias' | 'ferramentas' | 'reunioes';
+type Aba = 'funil' | 'prompt' | 'recebe' | 'experiencias' | 'reunioes' | 'empresa' | 'ferramentas';
 
 const ABAS: Array<{ id: Aba; nome: string; icone: React.ReactNode }> = [
   { id: 'funil', nome: 'Funil', icone: <Waypoints className="w-4 h-4" /> },
@@ -94,6 +96,7 @@ const ABAS: Array<{ id: Aba; nome: string; icone: React.ReactNode }> = [
   { id: 'recebe', nome: 'O que ela recebe', icone: <Inbox className="w-4 h-4" /> },
   { id: 'experiencias', nome: 'Experiências', icone: <BrainCircuit className="w-4 h-4" /> },
   { id: 'reunioes', nome: 'Reuniões', icone: <CalendarDays className="w-4 h-4" /> },
+  { id: 'empresa', nome: 'Empresa', icone: <Building2 className="w-4 h-4" /> },
   { id: 'ferramentas', nome: 'Ferramentas', icone: <Wrench className="w-4 h-4" /> },
 ];
 
@@ -519,6 +522,9 @@ export const AgentProfilePage: React.FC = () => {
 
       {/* REUNIÕES */}
       {aba === 'reunioes' && <MeetingsPanel />}
+
+      {/* EMPRESA */}
+      {aba === 'empresa' && <CompanyPanel />}
 
       {/* FERRAMENTAS */}
       {aba === 'ferramentas' && (

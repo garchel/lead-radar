@@ -138,7 +138,10 @@ export function cartaoDeCobranca(
 
   if (chave) {
     linhas.push("");
-    linhas.push(`*Pix* (${policy.pixHolder})`);
+    // O banco do cliente mostra o titular da conta; se o nome aqui não bater com o de lá,
+    // ele desiste achando que é golpe. Sem titular cadastrado, sai só "Pix".
+    const titular = String(policy.pixHolder || "").trim();
+    linhas.push(titular ? `*Pix* (${titular})` : "*Pix*");
     linhas.push(chave);
     if (teste) linhas.push("_chave de teste_");
     linhas.push("Depois de pagar, me manda o comprovante que eu já coloco você na fila.");

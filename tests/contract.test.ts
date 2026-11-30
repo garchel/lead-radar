@@ -112,3 +112,42 @@ describe("contrato de uma página", () => {
     expect(r).toContain(brl(150));
   });
 });
+
+describe("dados da empresa no contrato", () => {
+  it("usa CPF e nome do cadastro quando vende como pessoa física", () => {
+    const p = mergePolicy(DEFAULT_POLICY, {
+      empresa: {
+        tipo: "pf",
+        nome: "Paulo Henrique Souza",
+        documento: "12345678901",
+        endereco: "SQN 210, Bloco B, Brasília/DF",
+        email: "contato@verticepaginas.com.br",
+        telefone: "+55 61 93797-728",
+        cidade: "Brasília",
+      },
+    });
+    const texto = contratoDeUmaPagina({
+      contratante: "Dicore Barbearia",
+      contratada: p.empresa.nome,
+      contratadaCnpj: p.empresa.documento,
+      contratadaEndereco: p.empresa.endereco,
+      pacote: ESSENCIAL,
+      policy: p,
+      leadId: "pv-landing-1",
+      data: new Date("2026-11-27T12:00:00-03:00"),
+    });
+    expect(texto).toContain("12345678901");
+    expect(texto).toContain("Paulo Henrique Souza");
+    expect(texto).toContain("SQN 210");
+  });
+
+  it("padrão nasce em pessoa física e sem documento — e isso aparece na tela de prontidão", () => {
+    expect(DEFAULT_POLICY.empresa.tipo).toBe("pf");
+    expect(DEFAULT_POLICY.empresa.documento).toBe("");
+  });
+
+  it("merge de empresa não aceita tipo desconhecido", () => {
+    const p = mergePolicy(DEFAULT_POLICY, { empresa: { tipo: "outro", nome: "X" } });
+    expect(p.empresa.tipo).toBe("pf");
+  });
+});
