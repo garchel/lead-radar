@@ -10,6 +10,9 @@
  */
 
 import { Express, Request, Response } from "express";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
 import { getLeadById, getProjects, getSetting, setSetting, upsertLead } from "../store/db";
 import { buildLeadBriefing } from "../services/briefingService";
 import { contextoDaConversa } from "../services/conversationContextService";
@@ -308,6 +311,121 @@ export function registerAgentRoutes(app: Express) {
       return res.json({ success: true, veredito });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error?.message || "Falha ao verificar a assinatura." });
+    }
+  });
+
+  /**
+   * Manda o contrato em PDF — documento, nunca texto corrido no chat.
+   *
+   * Contrato em texto no WhatsApp é 8 mil caracteres numa tela de celular: o cliente não
+   * lê, não consegue guardar e não consegue assinar. Como anexo ele lê, arquiva e devolve.
+   * O hash do texto canônico é registrado junto, então o aceite seguinte continua amarrado
+   * ao contrato que ele recebeu.
+   */
+  app.post("/api/agent/contrato/enviar", async (req: Request, res: Response) => {
+    try {
+      const policy = getCommercialPolicy();
+      const leadId = String(req.body?.leadId || "");
+      if (!leadId) return res.status(400).json({ success: false, error: "Informe leadId." });
+      const lead = getLeadById(leadId);
+      if (!lead) return res.status(404).json({ success: false, error: "Lead não encontrado." });
+
+      const montado = dadosDoContrato({ ...req.body, leadId });
+      if ("erro" in montado) return res.status(400).json({ success: false, error: montado.erro });
+      const { dados, pacote } = montado;
+
+      // Mesma trava da cobrança: contrato de pacote diferente do aceito não sai.
+      const aceite = aceitesDoLead(leadId)[0];
+      if (aceite) {
+        const aceito =
+          String(aceite.pacote || "").toLowerCase() === pacote.id ||
+          String(aceite.pacote || "").toLowerCase() === pacote.name.toLowerCase();
+        if (!aceito) {
+          return res.status(409).json({
+            success: false,
+            error: `Este lead aceitou o pacote ${aceite.pacote}. O contrato tem de ser desse pacote.`,
+          });
+        }
+      }
+
+      const blocos = documentoDoContrato(dados);
+      const texto = renderizarTexto(blocos);
+      const hash = hashDoContrato(texto);
+      // `subtitulo: ""` tira o "revise antes de enviar" — o cliente vai ler, não o Paulo.
+      const pdf = gerarPdfDoContrato(dados, { marca: policy.companyName, subtitulo: "" });
+
+      const dir = previewsDir();
+      fs.mkdirSync(dir, { recursive: true });
+      const slug = previewSlug(lead);
+      // Nome com hash do conteúdo: o Cloudflare cacheia por URL e o contrato muda (seções,
+      // valor, data). Reusar o mesmo nome fazia o cliente baixar a versão antiga.
+      const assinatura = crypto.createHash("sha1").update(pdf).digest("hex").slice(0, 8);
+      const nome = `contrato-${slug}-${assinatura}.pdf`;
+      const arquivo = path.join(dir, nome);
+      fs.writeFileSync(arquivo, pdf);
+
+      try {
+        const prefixo = `contrato-${slug}`;
+        for (const antigo of fs.readdirSync(dir)) {
+          if (antigo.startsWith(prefixo) && antigo.endsWith(".pdf") && antigo !== nome) {
+            fs.unlinkSync(path.join(dir, antigo));
+          }
+        }
+      } catch {
+        /* best-effort */
+      }
+
+      let pdfUrl: string | null = null;
+      if (pagesConfigured()) {
+        try {
+          await publishPreviews(dir);
+        } catch {
+          /* publicar é melhor-esforço */
+        }
+      }
+      const { baseUrl, source } = resolvePublicBaseUrl();
+      if (baseUrl) pdfUrl = source === "pages" ? `${baseUrl}/${nome}` : `${baseUrl}/previews/${nome}`;
+
+      if (!pdfUrl) {
+        return res.status(422).json({
+          success: false,
+          error: "PDF gerado, mas não há URL pública para o WhatsApp buscar o arquivo.",
+          arquivoLocal: arquivo,
+          bytes: pdf.length,
+        });
+      }
+
+      const caption = [
+        `Segue o contrato do pacote *${pacote.name}* em PDF.`,
+        "Leia com calma e, se estiver de acordo, me responde aqui com a frase de aceite que eu te mando.",
+      ].join("\n");
+
+      const envio = await deliverWhatsAppMedia(
+        leadId,
+        lead.phone || "",
+        caption,
+        { url: pdfUrl, fileName: nome, mimetype: "application/pdf" },
+        "contrato_pdf",
+        "reply",
+      );
+
+      if (envio.status !== "sent") {
+        return res.json({ success: false, envio, pdfUrl, bytes: pdf.length, hash, arquivoLocal: arquivo });
+      }
+
+      registrarEnvioDoContrato({ leadId, pacote: pacote.name, hash, canal: "pdf" });
+
+      return res.json({
+        success: true,
+        envio,
+        pdfUrl,
+        bytes: pdf.length,
+        hash,
+        legenda: caption,
+        proximoPasso: "Agora peça o aceite na frase fixa (o contrato entregue já está registrado).",
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || "Falha ao enviar o contrato." });
     }
   });
 

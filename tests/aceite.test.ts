@@ -277,8 +277,11 @@ describe("prompt: contrato antes do aceite e uma opção por vez", () => {
 
   it("manda o contrato e registra o envio antes de pedir o aceite", () => {
     expect(prompt).toMatch(/mande o contrato ANTES de pedir o aceite/i);
-    expect(prompt).toContain("/api/agent/contrato/enviado");
+    expect(prompt).toContain("/api/agent/contrato/enviar");
     expect(prompt).toMatch(/contrato_nao_enviado/);
+    // contrato é documento, não parede de texto no chat
+    expect(prompt).toMatch(/Nunca cole o contrato em texto/i);
+    expect(prompt).toMatch(/em PDF/i);
   });
 
   it("proíbe as três opções na mesma mensagem", () => {

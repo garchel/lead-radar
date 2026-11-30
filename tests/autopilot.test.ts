@@ -65,6 +65,19 @@ function biz(name: string, overrides: Record<string, any> = {}) {
   };
 }
 
+/**
+ * Meio-dia fixo.
+ *
+ * O teste já abria a janela de busca, mas o tick recebia `new Date()`: rodando a suíte às
+ * 23h, "0h–23h" não inclui 23h e o teste falhava sem nada estar errado. Relógio é estado
+ * do ambiente, não do código sob teste.
+ */
+const MEIO_DIA = (() => {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  return d;
+})();
+
 describe("autopilot de coleta", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -102,7 +115,7 @@ describe("autopilot de coleta", () => {
     dispatchMock.mockResolvedValue({ status: "sent", channel: "whatsapp", communicationId: "c1", to: "5562999990001", detail: "ok" });
 
     armAutopilot("teste");
-    const result = await autopilotTick(new Date());
+    const result = await autopilotTick(MEIO_DIA);
 
     expect(result.ran).toBe(true);
     expect(result.search?.saved).toBeGreaterThanOrEqual(2);
@@ -125,7 +138,7 @@ describe("autopilot de coleta", () => {
     dispatchMock.mockResolvedValue({ status: "sent", channel: "whatsapp", communicationId: "c2", to: "5562988880002", detail: "Enviado" });
 
     armAutopilot("teste");
-    const result = await autopilotTick(new Date());
+    const result = await autopilotTick(MEIO_DIA);
 
     expect(result.ran).toBe(true);
     expect(dispatchMock).toHaveBeenCalledTimes(1);

@@ -192,7 +192,14 @@ export function contextoDaConversa(leadId: string, opts: { limite?: number } = {
   // desempata mensagens do mesmo milissegundo. Reordenar só por createdAt embaralhava
   // esse empate e fazia "a última mensagem" ser a mais antiga.
   const desc = getCommunicationsByLead(leadId) || [];
-  const todas = [...desc].reverse();
+
+  // Só entra na conversa o que REALMENTE aconteceu: mensagem entregue ou recebida.
+  // Tentativa que falhou (gateway fora do ar, porteiro de direção) não é fala da Clara —
+  // contá-la fazia o contexto mostrar "CLARA: cobrança" cinco vezes e a próxima rodada
+  // concluir que já cobrou, deixando o cliente sem cobrança nenhuma.
+  const todas = [...desc]
+    .filter((c: any) => c.direction === "inbound" || c.status === "sent" || c.status === "delivered")
+    .reverse();
 
   const turnos: Turno[] = todas.map((c: any) => ({
     de: c.direction === "inbound" ? "lead" : "clara",

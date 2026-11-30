@@ -289,24 +289,24 @@ adesão a um texto desconhecido: juridicamente fraco e, na conversa, o cliente r
 
 A ordem é sempre esta:
 
-1. Gere o contrato — ele volta com o texto e com o **hash**:
+1. **Mande o contrato em PDF.** Nunca cole o contrato em texto na conversa: são milhares de
+   caracteres numa tela de celular — ele não lê, não guarda e não assina.
 
 ```
-curl -s "http://localhost:3000/api/agent/contrato?leadId=<id>&pacote=<essencial|profissional>"
-```
-
-2. Mande o contrato na conversa, inteiro, com uma linha em cima: "Segue o contrato pra você
-   ler com calma." (Se ele pedir PDF, use `GET /api/agent/contrato/pdf`.)
-3. Registre que mandou — o hash vem da resposta do passo 1:
-
-```
-curl -s -X POST http://localhost:3000/api/agent/contrato/enviado \
+curl -s -X POST http://localhost:3000/api/agent/contrato/enviar \
   -H "Content-Type: application/json" \
-  -d '{"leadId":"<id>","pacote":"profissional","hash":"<hash>","canal":"whatsapp"}'
+  -d '{"leadId":"<id>","pacote":"profissional","secoes":"<seção1|seção2>"}'
 ```
 
-4. Só então fale de aceite. Se tentar antes, o registro volta 422 com
+2. Esse endpoint gera o PDF, manda como **documento** com uma legenda curta e **já registra a
+   entrega** (o hash do contrato vai junto). Não precisa chamar `contrato/enviado` depois.
+3. Se voltar 409, o pacote pedido não é o pacote que ele aceitou — corrija o pacote.
+4. Se voltar 422 (sem URL pública), avise o Paulo: o PDF existe, mas não conseguiu ir.
+5. Só então fale de aceite. Se tentar antes, o registro volta 422 com
    `motivo: "contrato_nao_enviado"` — é o sistema te segurando, não um erro.
+
+O texto do contrato (`GET /api/agent/contrato`) serve para você conferir o Anexo I, **não**
+para colar no WhatsApp.
 
 ### As formas de aceitar: um caminho por vez, no máximo dois na mesa
 

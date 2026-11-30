@@ -33,13 +33,18 @@ export function acharChrome(): string | null {
 export interface OpcoesPdf {
   marca?: string;
   titulo?: string;
+  /**
+   * Linha abaixo do título. `""` remove a frase de rascunho ("revise antes de enviar"):
+   * ela é aviso para o painel do Paulo, não texto para o cliente ler no contrato.
+   */
+  subtitulo?: string;
   /** Injetado nos testes para não abrir navegador. */
   executar?: typeof execFileSync;
   chromePath?: string;
 }
 
 export function gerarPdfDoContrato(dados: DadosDoContrato, opts: OpcoesPdf = {}): Buffer {
-  const html = renderizarHtml(documentoDoContrato(dados), { marca: opts.marca, titulo: opts.titulo });
+  const html = renderizarHtml(documentoDoContrato(dados), { marca: opts.marca, titulo: opts.titulo, subtitulo: opts.subtitulo });
   const chrome = opts.chromePath || acharChrome();
   if (!chrome) {
     throw new Error("Chrome não encontrado para gerar o PDF do contrato (defina CHROME_PATH).");

@@ -24,7 +24,10 @@ function inline(v: string): string {
     .join("");
 }
 
-export function renderizarHtml(blocos: Bloco[], opts: { marca?: string; titulo?: string } = {}): string {
+export function renderizarHtml(
+  blocos: Bloco[],
+  opts: { marca?: string; titulo?: string; subtitulo?: string } = {},
+): string {
   const marca = opts.marca || "Vértice Páginas Web";
   const corpo: string[] = [];
 
@@ -75,7 +78,7 @@ export function renderizarHtml(blocos: Bloco[], opts: { marca?: string; titulo?:
 <header class="doc">
   <div class="marca">${esc(marca)}</div>
   <h1>${esc(opts.titulo || "Contrato de criação e publicação de site")}</h1>
-  <div class="sub">Documento gerado automaticamente · revise antes de enviar</div>
+  ${opts.subtitulo === "" ? "" : `<div class="sub">${esc(opts.subtitulo || "Documento gerado automaticamente · revise antes de enviar")}</div>`}
 </header>
 ${corpo.join("\n")}
 </body>
