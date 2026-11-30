@@ -346,6 +346,28 @@ export function registerAgentRoutes(app: Express) {
       const pacote = policy.packages.find((p) => p.id === id || p.name.toLowerCase() === id);
       if (!pacote) return res.status(400).json({ success: false, error: "Informe pacote." });
 
+      /**
+       * O pacote da cobrança tem de ser o pacote ACEITO.
+       *
+       * Sem isso, um chamador (ou a própria Clara) pede "essencial" para um cliente que
+       * assinou "profissional" e cobra R$ 899 de um contrato de R$ 1.199 — o cliente paga
+       * o valor errado com a assinatura dele no documento do outro.
+       */
+      const aceite = aceitesDoLead(leadId)[0];
+      if (aceite) {
+        const aceito = policy.packages.find(
+          (p) => p.id === String(aceite.pacote || "").toLowerCase() || p.name.toLowerCase() === String(aceite.pacote || "").toLowerCase(),
+        );
+        if (aceito && aceito.id !== pacote.id) {
+          return res.status(409).json({
+            success: false,
+            error: `Este lead aceitou o pacote ${aceito.name} (${aceito.price}). A cobrança tem de ser desse pacote.`,
+            pacoteAceito: { id: aceito.id, nome: aceito.name, preco: aceito.price },
+            pedido: { id: pacote.id, nome: pacote.name, preco: pacote.price },
+          });
+        }
+      }
+
       const cobranca = await cobrancaDaEntrada(policy, pacote, { leadId });
       if (!cobranca.brcode) {
         return res.status(422).json({
