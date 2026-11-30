@@ -353,7 +353,7 @@ export function registerAgentRoutes(app: Express) {
       const texto = renderizarTexto(blocos);
       const hash = hashDoContrato(texto);
       // `subtitulo: ""` tira o "revise antes de enviar" — o cliente vai ler, não o Paulo.
-      const pdf = gerarPdfDoContrato(dados, { marca: policy.companyName, subtitulo: "" });
+      const pdf = await gerarPdfDoContrato(dados, { marca: policy.companyName, subtitulo: "" });
 
       const dir = previewsDir();
       fs.mkdirSync(dir, { recursive: true });
@@ -605,7 +605,7 @@ export function registerAgentRoutes(app: Express) {
           return res.status(400).json({ success: false, error: "pdfBase64 não é um PDF." });
         }
       } else {
-        pdf = gerarPdfDoContrato(montado.dados, { marca: montado.policy.companyName });
+        pdf = await gerarPdfDoContrato(montado.dados, { marca: montado.policy.companyName });
       }
 
       const nomeArquivo = `contrato-${leadId}.pdf`;

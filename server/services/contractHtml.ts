@@ -26,7 +26,7 @@ function inline(v: string): string {
 
 export function renderizarHtml(
   blocos: Bloco[],
-  opts: { marca?: string; titulo?: string; subtitulo?: string } = {},
+  opts: { marca?: string; titulo?: string; subtitulo?: string; numero?: string; data?: string; rodape?: string } = {},
 ): string {
   const marca = opts.marca || "Vértice Páginas Web";
   const corpo: string[] = [];
@@ -40,12 +40,46 @@ export function renderizarHtml(
       corpo.push(`<p>${inline(b.texto)}</p>`);
     } else if (b.tipo === "lista") {
       corpo.push(`<ul>${b.itens.map((i) => `<li>${inline(i)}</li>`).join("")}</ul>`);
-    } else if (b.tipo === "tabela") {
-      const cab = b.cabecalho.map((c) => `<th>${inline(c)}</th>`).join("");
-      const linhas = b.linhas
-        .map((l) => `<tr>${l.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`)
+    } else if (b.tipo === "assinatura") {
+      const linhasAssinatura = b.partes
+        .map(
+          (p) => `<div class="assinatura__campo">
+        <div class="assinatura__linha"></div>
+        <div class="assinatura__nome">${inline(p.nome)}</div>
+        ${p.doc ? `<div class="assinatura__doc">${inline(p.doc)}</div>` : ""}
+        <div class="assinatura__papel">${inline(p.papel)}</div>
+      </div>`,
+        )
         .join("");
-      corpo.push(`<table><thead><tr>${cab}</tr></thead><tbody>${linhas}</tbody></table>`);
+      const testemunhas = b.testemunhas?.length
+        ? `<div class="assinatura__testemunhas">
+        <div class="assinatura__rotulo">Testemunhas</div>
+        <div class="assinatura__dupla">
+          ${b.testemunhas
+            .map(
+              (t) => `<div class="assinatura__campo">
+            <div class="assinatura__linha"></div>
+            <div class="assinatura__papel">${inline(t.papel)} — nome e CPF</div>
+          </div>`,
+            )
+            .join("")}
+        </div>
+      </div>`
+        : "";
+      corpo.push(
+        `<div class="assinatura">
+      <div class="assinatura__local">${inline(b.local)}, ${inline(b.data)}.</div>
+      <div class="assinatura__dupla">${linhasAssinatura}</div>
+      ${testemunhas}
+    </div>`,
+      );
+    } else if (b.tipo === "tabela") {
+      const linhas = b.linhas.map((l) => `<tr>${l.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("");
+      // Tabela de qualificação não tem cabeçalho: a primeira coluna já é o rótulo.
+      const cabecalho = b.cabecalho.filter((c) => String(c || "").trim()).length
+        ? `<thead><tr>${b.cabecalho.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead>`
+        : "";
+      corpo.push(`<table${cabecalho ? "" : ' class="sem-cabecalho"'}${""}>${cabecalho}<tbody>${linhas}</tbody></table>`);
     }
   }
 
@@ -62,6 +96,21 @@ export function renderizarHtml(
   .marca { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; letter-spacing: .16em; text-transform: uppercase; color: #5b6270; }
   header.doc h1 { font-size: 15pt; margin: 5px 0 2px; }
   header.doc .sub { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; color: #5b6270; }
+  .assinatura { margin-top: 26px; page-break-inside: avoid; }
+  .assinatura__local { font-size: 10pt; margin-bottom: 26px; }
+  .assinatura__dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .assinatura__campo { text-align: center; }
+  .assinatura__linha { border-top: 1px solid #2c313a; margin-bottom: 5px; height: 1px; }
+  .assinatura__nome { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.4pt; font-weight: 600; }
+  .assinatura__doc { font-family: "Segoe UI", Arial, sans-serif; font-size: 8.4pt; color: #5b6270; }
+  .assinatura__papel { font-family: "Segoe UI", Arial, sans-serif; font-size: 8pt; letter-spacing: .12em;
+                       text-transform: uppercase; color: #5b6270; margin-top: 2px; }
+  .assinatura__testemunhas { margin-top: 30px; }
+  .assinatura__rotulo { font-family: "Segoe UI", Arial, sans-serif; font-size: 8pt; letter-spacing: .12em;
+                        text-transform: uppercase; color: #5b6270; margin-bottom: 16px; }
+  .meta { font-family: "Segoe UI", Arial, sans-serif; font-size: 8pt; color: #7a8290; letter-spacing: .04em;
+          margin-top: 4px; }
+  h2 + table, h2 + p + table { page-break-inside: avoid; }
   h2 { font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; text-transform: uppercase; letter-spacing: .08em;
        margin: 15px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #d6d9df; page-break-after: avoid; }
   h3 { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.4pt; margin: 12px 0 4px; page-break-after: avoid; }
@@ -71,13 +120,17 @@ export function renderizarHtml(
   table { width: 100%; border-collapse: collapse; font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; margin: 7px 0 10px; page-break-inside: avoid; }
   th, td { border: 1px solid #cfd3da; padding: 5px 8px; text-align: left; vertical-align: top; }
   th { background: #eef0f3; font-weight: 600; }
-  tbody tr td:first-child { width: 30%; color: #40454f; }
+  tbody tr td:first-child { width: 30%; color: #40454f; font-weight: 600; }
+  table.sem-cabecalho thead { display: none; }
 </style>
 </head>
 <body>
 <header class="doc">
   <div class="marca">${esc(marca)}</div>
   <h1>${esc(opts.titulo || "Contrato de criação e publicação de site")}</h1>
+  ${opts.numero || opts.data
+      ? `<div class="meta">${[opts.numero ? `Contrato nº ${esc(opts.numero)}` : "", opts.data ? `emitido em ${esc(opts.data)}` : ""].filter(Boolean).join(" · ")}</div>`
+      : ""}
   ${opts.subtitulo === "" ? "" : `<div class="sub">${esc(opts.subtitulo || "Documento gerado automaticamente · revise antes de enviar")}</div>`}
 </header>
 ${corpo.join("\n")}

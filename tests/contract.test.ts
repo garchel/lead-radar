@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ESSENCIAL, PROFISSIONAL, DEFAULT_POLICY, mergePolicy } from "../server/services/commercialPolicy";
 import { brl, planoDePagamento } from "../server/services/paymentPlan";
-import { contratoDeUmaPagina, resumoDoContrato } from "../server/services/contractService";
+import { contratoDeUmaPagina, documentoDoContrato, numeroDoContrato, resumoDoContrato } from "../server/services/contractService";
 
 const policy = DEFAULT_POLICY;
 
@@ -149,5 +149,80 @@ describe("dados da empresa no contrato", () => {
   it("merge de empresa não aceita tipo desconhecido", () => {
     const p = mergePolicy(DEFAULT_POLICY, { empresa: { tipo: "outro", nome: "X" } });
     expect(p.empresa.tipo).toBe("pf");
+  });
+});
+
+describe("contrato com cara de contrato", () => {
+  const dados = {
+    contratante: "Dicore Barbearia",
+    contratanteDoc: "12345678901",
+    contratada: "Vértice Páginas Web",
+    contratadaCnpj: "12345678901",
+    pacote: ESSENCIAL,
+    policy,
+    leadId: "pv-landing-1",
+    data: new Date("2026-11-30T12:00:00-03:00"),
+  };
+
+  it("tem bloco de assinatura com as duas partes", () => {
+    const blocos: any[] = documentoDoContrato(dados as any);
+    const assinatura = blocos.find((b: any) => b.tipo === "assinatura") as any;
+    expect(assinatura).toBeTruthy();
+    expect(assinatura.partes.map((p: any) => p.papel)).toEqual(["CONTRATADA", "CONTRATANTE"]);
+    expect(assinatura.partes[1].nome).toBe("Dicore Barbearia");
+  });
+
+  it("assinatura vem DEPOIS do Anexo I", () => {
+    const blocos: any[] = documentoDoContrato(dados as any);
+    const anexo = blocos.findIndex((b: any) => b.tipo === "titulo" && /Anexo I/i.test(b.texto));
+    const assinatura = blocos.findIndex((b: any) => b.tipo === "assinatura");
+    expect(anexo).toBeGreaterThan(-1);
+    expect(assinatura).toBeGreaterThan(anexo);
+  });
+
+  it("tem testemunhas, como contrato de verdade", () => {
+    const blocos: any[] = documentoDoContrato(dados as any);
+    const assinatura = blocos.find((b: any) => b.tipo === "assinatura") as any;
+    expect(assinatura.testemunhas).toHaveLength(2);
+  });
+
+  it("rótulo do documento segue o número: 11 dígitos é CPF, 14 é CNPJ", () => {
+    const cpf: any[] = documentoDoContrato({ ...dados, contratanteDoc: "12345678901" } as any);
+    const blocoCpf = cpf.find((b: any) => b.tipo === "assinatura") as any;
+    expect(blocoCpf.partes[1].doc).toBe("CPF: 12345678901");
+
+    const cnpj: any[] = documentoDoContrato({ ...dados, contratanteDoc: "12345678000199" } as any);
+    const blocoCnpj = cnpj.find((b: any) => b.tipo === "assinatura") as any;
+    expect(blocoCnpj.partes[1].doc).toBe("CNPJ: 12345678000199");
+  });
+
+  it("sem documento, não inventa linha com travessão", () => {
+    const blocos: any[] = documentoDoContrato({ ...dados, contratanteDoc: "", contratadaCnpj: "" } as any);
+    const bloco = blocos.find((b: any) => b.tipo === "assinatura") as any;
+    expect(bloco.partes[0].doc).toBeUndefined();
+    expect(bloco.partes[1].doc).toBeUndefined();
+  });
+
+  it("número do contrato é estável por lead + pacote + mês", () => {
+    const a = numeroDoContrato({ leadId: "pv-landing-1", pacote: ESSENCIAL, data: new Date("2026-11-30T12:00:00Z") });
+    const b = numeroDoContrato({ leadId: "pv-landing-1", pacote: ESSENCIAL, data: new Date("2026-11-02T12:00:00Z") });
+    const outroLead = numeroDoContrato({ leadId: "lead-2", pacote: ESSENCIAL, data: new Date("2026-11-30T12:00:00Z") });
+    expect(a).toBe(b);
+    expect(a).toMatch(/^VP-202611-[0-9A-Z]{4}$/);
+    expect(a).not.toBe(outroLead);
+  });
+
+  it("texto puro mostra as linhas de assinatura", () => {
+    const texto = contratoDeUmaPagina({
+      ...dados,
+      leadId: "pv-landing-1",
+      data: new Date("2026-11-30T12:00:00-03:00"),
+      pacote: ESSENCIAL,
+      policy,
+    } as any);
+    expect(texto).toContain("TESTEMUNHAS");
+    expect(texto).toContain("CONTRATANTE");
+    expect(texto).toMatch(/Brasília\/DF, 30\/11\/2026/);
+    expect(texto).toContain("_____");
   });
 });

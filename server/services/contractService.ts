@@ -18,7 +18,31 @@ export type Bloco =
   | { tipo: "subtitulo"; texto: string }
   | { tipo: "paragrafo"; texto: string }
   | { tipo: "lista"; itens: string[] }
-  | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] };
+  | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] }
+  /** Bloco de assinatura: linhas para assinar, como em contrato de verdade. */
+  | {
+      tipo: "assinatura";
+      local: string;
+      data: string;
+      partes: Array<{ papel: string; nome: string; doc?: string }>;
+      testemunhas?: Array<{ papel: string; nome?: string; doc?: string }>;
+    };
+
+/**
+ * Número do contrato.
+ *
+ * Contrato sem número parece rascunho — e num eventual desacordo "o contrato de 30/11" é
+ * ambíguo quando o cliente recebeu três documentos. O número é estável por lead + pacote +
+ * data: reenviar o mesmo contrato gera o mesmo número, gerar outro muda.
+ */
+export function numeroDoContrato(dados: { leadId?: string; pacote: CommercialPackage; data: Date }): string {
+  const ano = dados.data.getFullYear();
+  const mes = String(dados.data.getMonth() + 1).padStart(2, "0");
+  const base = `${dados.leadId || "sem-lead"}|${dados.pacote.id}|${ano}-${mes}`;
+  let h = 0;
+  for (let i = 0; i < base.length; i++) h = (h * 31 + base.charCodeAt(i)) % 0xffffff;
+  return `VP-${ano}${mes}-${h.toString(36).toUpperCase().padStart(4, "0").slice(0, 4)}`;
+}
 
 export interface DadosDoContrato {
   /** Nome/razão social do cliente. */
@@ -45,6 +69,21 @@ export interface DadosDoContrato {
 
 function dataBR(d: Date): string {
   return d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+}
+
+/** CPF tem 11 dígitos, CNPJ tem 14. O rótulo segue o número, não o palpite. */
+function rotuloDoDocumento(doc: string | undefined): string {
+  const digitos = String(doc || "").replace(/\D/g, "");
+  if (digitos.length === 14) return "CNPJ";
+  if (digitos.length === 11) return "CPF";
+  return "CPF/CNPJ";
+}
+
+/** "CPF/CNPJ: 123..." ou nada. Contrato com "CPF/CNPJ: —" parece inacabado. */
+function qualificacao(doc: string | undefined, rotulo: string): string | undefined {
+  const v = String(doc || "").trim();
+  if (!v) return undefined;
+  return `${rotulo}: ${v}`;
 }
 
 function ou(valor: string | undefined, vazio = "—"): string {
@@ -81,17 +120,28 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
   });
 
   blocos.push({ tipo: "titulo", texto: "1. Partes" });
+  /**
+   * Qualificação das partes — só o que existe.
+   *
+   * A tabela antiga imprimia "CPF ou CNPJ: —", "Endereço: —", "E-mail: —": quatro linhas de
+   * travessão no primeiro parágrafo do contrato, que é exatamente o que faz um documento
+   * parecer rascunho. Linha vazia dos DOIS lados não entra.
+   */
+  const linhasDeQualificacao: Array<[string, string | undefined, string | undefined]> = [
+    ["Nome ou razão social", dados.contratante, dados.contratada],
+    ["CPF ou CNPJ", dados.contratanteDoc, dados.contratadaCnpj],
+    ["Endereço", dados.contratanteEndereco, dados.contratadaEndereco],
+    ["Telefone", dados.contratanteTelefone, policy.empresa?.telefone],
+    ["E-mail", dados.contratanteEmail, dados.contratadaEmail],
+    ["Representante", dados.representante, dados.contratadaResponsavel],
+  ];
+  const preenchida = (v?: string) => String(v || "").trim().length > 0;
   blocos.push({
     tipo: "tabela",
-    cabecalho: ["", "Contratante", "Contratada"],
-    linhas: [
-      ["Nome ou razão social", ou(dados.contratante), ou(dados.contratada)],
-      ["CPF ou CNPJ", ou(dados.contratanteDoc), ou(dados.contratadaCnpj)],
-      ["Endereço", ou(dados.contratanteEndereco), ou(dados.contratadaEndereco)],
-      ["Telefone", ou(dados.contratanteTelefone), "—"],
-      ["E-mail", ou(dados.contratanteEmail), ou(dados.contratadaEmail)],
-      ["Representante", ou(dados.representante), ou(dados.contratadaResponsavel)],
-    ],
+    cabecalho: [],
+    linhas: linhasDeQualificacao
+      .filter(([, a, b]) => preenchida(a) || preenchida(b))
+      .map(([rotulo, a, b]) => [rotulo, preenchida(a) ? String(a) : "", preenchida(b) ? String(b) : ""]),
   });
   blocos.push({ tipo: "paragrafo", texto: "As partes acima identificadas têm entre si justo e contratado o seguinte:" });
 
@@ -229,18 +279,6 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
       "Este contrato é regido pelas leis brasileiras. As partes elegem o foro da comarca de Brasília/DF para dirimir controvérsias, com renúncia a qualquer outro, por mais privilegiado que seja, ressalvado o direito do consumidor de demandar em seu domicílio. A tolerância quanto ao descumprimento de qualquer cláusula não constitui novação.",
   });
   blocos.push({ tipo: "paragrafo", texto: "E, por estarem de acordo, as partes firmam o presente em duas vias de igual teor." });
-  blocos.push({
-    tipo: "tabela",
-    cabecalho: ["Contratante", "Contratada"],
-    linhas: [
-      [ou(dados.contratante), ou(dados.contratada)],
-      [`CPF/CNPJ: ${ou(dados.contratanteDoc)}`, `CNPJ: ${ou(dados.contratadaCnpj)}`],
-    ],
-  });
-  blocos.push({
-    tipo: "paragrafo",
-    texto: `${ou(dados.contratanteEndereco, "____________________")}, ${dataBR(dados.data)}.`,
-  });
 
   // ---- Anexo I: o escopo é o que foi escolhido, não uma lista fixa ----
   blocos.push({ tipo: "titulo", texto: "Anexo I — Escopo do serviço" });
@@ -269,6 +307,33 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
     ],
   });
 
+  const cidadeContrato = String(policy.empresa?.cidade || "").trim() || "Brasília/DF";
+  blocos.push({
+    tipo: "assinatura",
+    local: cidadeContrato,
+    data: dataBR(dados.data),
+    partes: [
+      {
+        papel: "CONTRATADA",
+        nome: dados.contratada,
+        doc: qualificacao(dados.contratadaCnpj, rotuloDoDocumento(dados.contratadaCnpj)),
+      },
+      {
+        papel: "CONTRATANTE",
+        nome: dados.contratante,
+        doc: qualificacao(dados.contratanteDoc, rotuloDoDocumento(dados.contratanteDoc)),
+      },
+    ],
+    testemunhas: [
+      { papel: "Testemunha 1" },
+      { papel: "Testemunha 2" },
+    ],
+  });
+
+
+  // Assinatura por ÚLTIMO, depois do Anexo I.
+  // Assinar antes do anexo deixa o escopo fora do que foi assinado — e é a primeira coisa
+  // que um cliente insatisfeito aponta.
   return blocos;
 }
 
@@ -285,6 +350,21 @@ export function renderizarTexto(blocos: Bloco[]): string {
     } else if (b.tipo === "lista") {
       for (const item of b.itens) linhas.push(`- ${item}`);
       linhas.push("");
+    } else if (b.tipo === "assinatura") {
+      linhas.push("", `${b.local}, ${b.data}.`, "");
+      for (const parte of b.partes) {
+        linhas.push("_______________________________________________");
+        linhas.push(parte.nome);
+        if (parte.doc) linhas.push(parte.doc);
+        linhas.push(parte.papel, "");
+      }
+      if (b.testemunhas?.length) {
+        linhas.push("TESTEMUNHAS", "");
+        for (const t of b.testemunhas) {
+          linhas.push("_______________________________________________");
+          linhas.push(t.papel, "");
+        }
+      }
     } else if (b.tipo === "tabela") {
       linhas.push(b.cabecalho.filter(Boolean).join(" | "));
       for (const l of b.linhas) linhas.push(l.join(" | "));
