@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { MeetingsPanel } from './MeetingsPanel';
 import { LessonsPanel } from './LessonsPanel';
 import { CompanyPanel } from './CompanyPanel';
+import { WarmupCard } from './WarmupCard';
 import {
   Bot,
   RefreshCw,
@@ -270,6 +271,8 @@ export const AgentProfilePage: React.FC = () => {
           </div>
         )}
       </div>
+
+      <WarmupCard />
 
       {/* Abas */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2">
