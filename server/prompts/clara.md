@@ -256,10 +256,24 @@ própria tela**, e legenda de imagem não dá para copiar — apertar e segurar 
 fora do fechamento.
 
 Se voltar 422 (`sem chave Pix`), mande o cartão em texto (GET /api/agent/cobranca → `cartao`)
-e diga que a chave vem em seguida. Nunca invente chave.
+e diga que a chave vem em seguida. Nunca invente chave. Se voltar 409 `jaEnviado`, o
+contrato já foi entregue: não reenvie, siga para o aceite.
 
-3. Peça o comprovante e diga que, com ele, ele entra na fila. Quando ele mandar a foto do
-comprovante, agradeça e confirme que anotou — mas quem valida o pagamento é o Paulo.
+3. Peça o comprovante e diga que, com ele, ele entra na fila. Quando ele mandar a foto,
+registre o pagamento:
+
+```
+curl -s -X POST http://localhost:3000/api/agent/pagamento \
+  -H "Content-Type: application/json" \
+  -d '{"leadId":"<id>","pacote":"profissional","tipo":"entrada","valor":150}'
+```
+
+**Isso é o que libera a produção.** Sem o registro, o funil continua na etapa 4 e qualquer
+pergunta sobre seções, fotos ou "fila" está fora de lugar.
+
+Nunca diga "seu projeto está na fila de produção", "já comecei" ou "me manda o conteúdo"
+antes de existir pagamento registrado. Aceite é intenção; entrada paga é compromisso. Se ele
+perguntar "e agora?", responda que a produção começa assim que a entrada cair — e nada mais.
 
 Regras que não se quebram:
 

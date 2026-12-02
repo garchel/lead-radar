@@ -81,6 +81,7 @@ describe("memória da conversa", () => {
       travadaPorAviso: false,
       fallbackFalou: false,
       silencioHoras: 0,
+  entradaPaga: false,
     };
 
     it("entrega na primeira vez", () => {
@@ -198,6 +199,7 @@ describe("memória da conversa", () => {
       travadaPorAviso: false,
       fallbackFalou: false,
       silencioHoras: null,
+  entradaPaga: false,
     };
     const turno = (de: "lead" | "clara", texto: string) => ({ de, texto, em: new Date().toISOString(), hook: null, intent: null });
 
@@ -222,12 +224,23 @@ describe("memória da conversa", () => {
       expect(e.numero).toBe(4);
     });
 
-    it("aceite depois do preço: etapa 5 (produção)", () => {
+    it("aceite SEM entrada paga: continua na etapa 4, cobrando a entrada", () => {
       const e = etapaDoFunil(
         [turno("clara", "O Essencial fica R$ 899"), turno("lead", "fechado, pode fazer")],
-        { ...base, paginaEntregue: true },
+        { ...base, paginaEntregue: true, entradaPaga: false },
+      );
+      expect(e.numero).toBe(4);
+      expect(e.proximaAcao).toMatch(/entrada/i);
+      expect(e.proximaAcao).toMatch(/comprovante/i);
+    });
+
+    it("aceite COM entrada paga: etapa 5 (produção)", () => {
+      const e = etapaDoFunil(
+        [turno("clara", "O Essencial fica R$ 899"), turno("lead", "fechado, pode fazer")],
+        { ...base, paginaEntregue: true, entradaPaga: true },
       );
       expect(e.numero).toBe(5);
+      expect(e.nome).toContain("produção");
     });
 
     it("nunca pula: preço dado sem seções não inventa etapa 5", () => {

@@ -11,6 +11,7 @@
  * quanto tempo ele não responde?).
  */
 import { getCommunicationsByLead, getLeadById } from "../store/db";
+import { descricaoDoPagamento, entradaPaga } from "./paymentService";
 
 export type Turno = {
   de: "lead" | "clara";
@@ -41,6 +42,8 @@ export type FatosDaConversa = {
   fallbackFalou: boolean;
   /** Horas desde a última mensagem do lead. */
   silencioHoras: number | null;
+  /** A entrada de R$ 150 já foi confirmada pelo Paulo. Produção depende disso. */
+  entradaPaga: boolean;
 };
 
 export type ContextoDaConversa = {
@@ -132,11 +135,28 @@ export function etapaDoFunil(turnos: Turno[], fatos: FatosDaConversa): EtapaDoFu
   if (precoDado) cumpridas.push(3);
   if (aceitou) cumpridas.push(4);
 
-  if (aceitou) {
+  /**
+   * Produção exige pagamento, não simpatia.
+   *
+   * Antes bastava o lead dizer "fechado" para o funil pular para a etapa 5 — e a Clara
+   * pediu decisão de conteúdo (e chegou a dizer "seu projeto está na fila") para cliente
+   * que nunca pagou a entrada. Aceite é intenção; entrada é compromisso.
+   */
+  if (aceitou && fatos.entradaPaga) {
     return {
       numero: 5,
       nome: "produção",
       proximaAcao: "Combinar o que produzir: qual serviço destacar, fotos, textos e aprovação. Aqui sim entra conteúdo.",
+      cumpridas,
+    };
+  }
+
+  if (aceitou && !fatos.entradaPaga) {
+    return {
+      numero: 4,
+      nome: "fechar",
+      proximaAcao:
+        "Cobrar a entrada de R$ 150 (QR + copia e cola) e pedir o comprovante. Nada de produção, de seções ou de fila antes de o pagamento cair.",
       cumpridas,
     };
   }
@@ -259,6 +279,7 @@ export function contextoDaConversa(leadId: string, opts: { limite?: number } = {
       ultimaMensagem && ultimaMensagem.direction === "inbound" && todas[todas.length - 1] !== ultimaMensagem,
     ),
     silencioHoras: horasDesde(ultimoInbound ? ultimoInbound.createdAt || null : null),
+    entradaPaga: entradaPaga(leadId),
   };
 
   const lead = getLeadById(leadId);
@@ -272,6 +293,9 @@ export function contextoDaConversa(leadId: string, opts: { limite?: number } = {
     linhas.push("Página ainda NÃO foi entregue.");
   }
   if (fatos.silencioHoras !== null) linhas.push(`Última mensagem do lead: ${fatos.silencioHoras}h atrás.`);
+
+  // Pagamento é fato, não impressão: entra no contexto com o valor que entrou e o que falta.
+  linhas.push(`PAGAMENTO: ${descricaoDoPagamento(leadId)}${fatos.entradaPaga ? "" : " Produção NÃO liberada."}`);
   if (fatos.fallbackFalou) {
     linhas.push("A rede de segurança do app já respondeu nesta conversa com outro repertório. Retome o fio pela etapa certa, sem se desculpar e sem citar bastidor.");
   }

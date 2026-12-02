@@ -33,6 +33,7 @@ import { assinafyConfigurado, criarSignatario, pedirAssinatura, subirDocumento }
 import { gerarPdfDoContrato } from "../services/contractPdf";
 import { hashDoContrato, registrarEnvioDoContrato } from "../services/contractDeliveryService";
 import { cobrancaDaEntrada } from "../services/pixService";
+import { entradaPaga, pagamentosDoLead, registrarPagamento, resumoDePagamento, saldoPago } from "../services/paymentService";
 import { ehLeadDeSimulacao } from "../services/simulationService";
 import {
   aceitesDoLead,
@@ -463,6 +464,52 @@ export function registerAgentRoutes(app: Express) {
       });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error?.message || "Falha ao enviar o contrato." });
+    }
+  });
+
+  /**
+   * Pagamento recebido — é o que libera a produção.
+   *
+   * `POST /api/agent/pagamento {leadId, pacote, tipo, valor, referencia}` registra o
+   * comprovante que o Paulo viu. `GET /api/agent/pagamento/:leadId` devolve o que entrou e
+   * o que falta.
+   */
+  app.post("/api/agent/pagamento", (req: Request, res: Response) => {
+    try {
+      const r = registrarPagamento({
+        leadId: String(req.body?.leadId || ""),
+        pacote: req.body?.pacote ? String(req.body.pacote) : undefined,
+        tipo: req.body?.tipo === "saldo" ? "saldo" : "entrada",
+        valor: req.body?.valor ? Number(req.body.valor) : undefined,
+        referencia: req.body?.referencia ? String(req.body.referencia) : undefined,
+      });
+      if (!r.ok) return res.status(400).json({ success: false, error: r.erro });
+      return res.json({
+        success: true,
+        pagamento: r.pagamento,
+        resumo: resumoDePagamento(r.pagamento!.leadId),
+        proximoPasso:
+          r.pagamento!.tipo === "entrada"
+            ? "Entrada confirmada: a produção está liberada. Combine seções, fotos e prazo."
+            : "Saldo confirmado: pode publicar no domínio do cliente.",
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || "Falha ao registrar o pagamento." });
+    }
+  });
+
+  app.get("/api/agent/pagamento/:leadId", (req: Request, res: Response) => {
+    try {
+      const leadId = String(req.params.leadId);
+      return res.json({
+        success: true,
+        pagamentos: pagamentosDoLead(leadId),
+        resumo: resumoDePagamento(leadId),
+        entradaPaga: entradaPaga(leadId),
+        saldoPago: saldoPago(leadId),
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || "Falha ao consultar pagamentos." });
     }
   });
 
