@@ -53,6 +53,14 @@ export interface AutopilotSettings {
   minPopulation: number;
   maxPopulation: number;
   uf: string | null;
+  /**
+   * Trava a busca no Distrito Federal, ignorando os filtros de população.
+   *
+   * O teto de população existe para achar cidade pequena (menos concorrência), mas ele
+   * exclui Brasília (2,8 mi) e o entorno grande — ou seja, a própria região onde o Paulo
+   * atende. Com isto ligado, só entra cidade do DF e a população deixa de ser critério.
+   */
+  dfOnly: boolean;
   /** Não salva lead que já tem site próprio. */
   skipWithWebsite: boolean;
   /** Nota mínima no Google para entrar no banco (default 4,0). */
@@ -84,6 +92,7 @@ const DEFAULT_SETTINGS: AutopilotSettings = {
   minPopulation: 30000,
   maxPopulation: 200000,
   uf: null,
+  dfOnly: false,
   skipWithWebsite: true,
   minRating: 4,
   requireAnyReview: true,
@@ -110,6 +119,7 @@ export function getAutopilotSettings(): AutopilotSettings {
       minPopulation: Math.max(0, Number(parsed.minPopulation ?? DEFAULT_SETTINGS.minPopulation)),
       maxPopulation: Math.max(0, Number(parsed.maxPopulation ?? DEFAULT_SETTINGS.maxPopulation)),
       uf: parsed.uf ? String(parsed.uf).toUpperCase().slice(0, 2) : null,
+      dfOnly: Boolean(parsed.dfOnly ?? DEFAULT_SETTINGS.dfOnly),
       skipWithWebsite: parsed.skipWithWebsite ?? DEFAULT_SETTINGS.skipWithWebsite,
       minRating: Math.max(0, Math.min(5, Number(parsed.minRating ?? DEFAULT_SETTINGS.minRating))),
       requireAnyReview: parsed.requireAnyReview ?? DEFAULT_SETTINGS.requireAnyReview,
@@ -230,14 +240,21 @@ async function runOneSearch(
   rotationOffset: number
 ): Promise<SearchOutcome> {
   ensureCitiesLoaded();
-  const cities = pickNextCities(1, {
-    uf: settings.uf || undefined,
-    minPopulation: settings.minPopulation,
-    maxPopulation: settings.maxPopulation,
-  });
+  const cities = pickNextCities(
+    1,
+    settings.dfOnly
+      ? { uf: "DF" } // DF travado: população deixa de ser critério (Brasília tem 2,8 mi)
+      : {
+          uf: settings.uf || undefined,
+          minPopulation: settings.minPopulation,
+          maxPopulation: settings.maxPopulation,
+        }
+  );
   if (cities.length === 0) {
     throw new Error(
-      "Rotação de cidades não devolveu nenhuma cidade com os filtros atuais (população/UF). Ajuste os filtros."
+      settings.dfOnly
+        ? "Nenhuma cidade do DF habilitada na fila. Rode a importação de cidades ou desligue \"só DF\"."
+        : "Rotação de cidades não devolveu nenhuma cidade com os filtros atuais (população/UF). Ajuste os filtros."
     );
   }
   const city = cities[0];
@@ -271,6 +288,7 @@ async function runOneSearch(
       skipWithWebsite: settings.skipWithWebsite,
       minRating: settings.minRating,
       requireAnyReview: settings.requireAnyReview,
+      expectedUf: city.uf,
     });
     if (!gate.ok) {
       rejeitados += 1;

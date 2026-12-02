@@ -85,7 +85,9 @@ describe("autopilot de coleta", () => {
     usage.usedThisMonth = 0;
     resetBudgetState();
     setBudgetWindow(0, 23); // janela aberta para o teste não depender da hora
-    saveAutopilotSettings({ enabled: true, autoProspect: true, minScore: 60, dailyNewCap: 10, skipWithWebsite: true });
+    // UF fixa: os leads do teste são de Anápolis/GO (DDD 62). Sem isso a rotação podia
+    // sortear cidade de outro estado e o portão de UF (correto) barrava os três.
+    saveAutopilotSettings({ enabled: true, autoProspect: true, minScore: 60, dailyNewCap: 10, skipWithWebsite: true, uf: "GO", dfOnly: false });
     disarmAutopilot();
     resetAutopilotDay();
     ensureCitiesLoaded();

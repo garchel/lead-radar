@@ -1390,18 +1390,91 @@ export function importIbgeCities(csvPath?: string): number {
   return row?.c || 0;
 }
 
+
+/**
+ * Regiões administrativas do DF na fila de cidades.
+ *
+ * O IBGE só tem UM município no DF (Brasília, 2,8 mi) — e o teto de população da rotação
+ * cortava justamente ele. Buscar "Brasília" devolve resultado genérico; buscar pela região
+ * (Taguatinga, Águas Claras, Guará...) devolve o comércio do bairro, que é o que interessa.
+ * Códigos sintéticos ("DFRA01") só para servir de chave: não são códigos IBGE.
+ */
+const DF_REGIOES: Array<{ nome: string; populacao: number; lat: number; lng: number }> = [
+  { nome: 'Ceilândia', populacao: 398000, lat: -15.8167, lng: -48.1000 },
+  { nome: 'Taguatinga', populacao: 222000, lat: -15.8333, lng: -48.0500 },
+  { nome: 'Samambaia', populacao: 218000, lat: -15.8833, lng: -48.0833 },
+  { nome: 'Planaltina', populacao: 180000, lat: -15.6167, lng: -47.6500 },
+  { nome: 'Águas Claras', populacao: 152000, lat: -15.8389, lng: -48.0267 },
+  { nome: 'Recanto das Emas', populacao: 150000, lat: -15.9000, lng: -48.0667 },
+  { nome: 'Guará', populacao: 130000, lat: -15.8167, lng: -47.9833 },
+  { nome: 'Gama', populacao: 130000, lat: -16.0167, lng: -48.0667 },
+  { nome: 'Santa Maria', populacao: 125000, lat: -16.0167, lng: -47.9667 },
+  { nome: 'São Sebastião', populacao: 110000, lat: -15.9000, lng: -47.7833 },
+  { nome: 'Asa Sul', populacao: 100000, lat: -15.8167, lng: -47.9167 },
+  { nome: 'Asa Norte', populacao: 90000, lat: -15.7500, lng: -47.8833 },
+  { nome: 'Vicente Pires', populacao: 75000, lat: -15.8000, lng: -48.0333 },
+  { nome: 'Sobradinho', populacao: 70000, lat: -15.6500, lng: -47.8333 },
+  { nome: 'Itapoã', populacao: 70000, lat: -15.7167, lng: -47.7667 },
+  { nome: 'Riacho Fundo', populacao: 60000, lat: -15.8833, lng: -48.0000 },
+  { nome: 'Sudoeste/Octogonal', populacao: 55000, lat: -15.8000, lng: -47.9333 },
+  { nome: 'Jardim Botânico', populacao: 45000, lat: -15.8667, lng: -47.7667 },
+  { nome: 'Estrutural', populacao: 40000, lat: -15.7833, lng: -47.9833 },
+  { nome: 'Park Way', populacao: 35000, lat: -15.9167, lng: -47.9833 },
+];
+
+/** Garante as regiões administrativas do DF na fila (idempotente). */
+export function ensureDfRegions(): number {
+  const db = getDb();
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO cities (ibge_code, name, uf, latitude, longitude, population, pib_per_capita, market_tier)
+     VALUES (@code, @name, 'DF', @lat, @lng, @pop, 0, 'A')`
+  );
+  const tx = db.transaction(() => {
+    DF_REGIOES.forEach((r, i) => {
+      insert.run({
+        code: `DFRA${String(i + 1).padStart(2, '0')}`,
+        name: r.nome,
+        lat: r.lat,
+        lng: r.lng,
+        pop: r.populacao,
+      });
+    });
+  });
+  tx();
+  const row = db.prepare("SELECT COUNT(*) AS c FROM cities WHERE uf = 'DF'").get() as any;
+  return row?.c || 0;
+}
+
 /** Garante que a base IBGE está carregada (import único na primeira execução). */
 export function ensureCitiesLoaded(): number {
   const db = getDb();
   const row = db.prepare('SELECT COUNT(*) AS c FROM cities').get() as any;
-  if ((row?.c || 0) > 0) return row.c;
+  if ((row?.c || 0) > 0) {
+    garantirRegioesDf();
+    return row.c;
+  }
   try {
     const total = importIbgeCities();
     if (total > 0) recomputeMarketTiers();
+    garantirRegioesDf();
     return total;
   } catch (err: any) {
     console.warn('Não foi possível carregar a base IBGE de cidades:', err?.message || err);
     return 0;
+  }
+}
+
+/**
+ * Semeia as regiões do DF depois do import.
+ *
+ * Chamar isto ANTES do import quebrava tudo: 20 regiões deixavam a tabela "não vazia" e a
+ * base IBGE (5.571 cidades) nunca era importada — a rotação ficava só com o DF.
+ */
+function garantirRegioesDf(): void {
+  try {
+    ensureDfRegions();
+  } catch (err: any) {
+    console.warn('Não foi possível semear as regiões do DF:', err?.message || err);
   }
 }
 

@@ -56,6 +56,7 @@ export function registerAutopilotRoutes(app: Express) {
       if (body.minPopulation !== undefined) patch.minPopulation = Number(body.minPopulation);
       if (body.maxPopulation !== undefined) patch.maxPopulation = Number(body.maxPopulation);
       if (body.uf !== undefined) patch.uf = body.uf ? String(body.uf) : null;
+      if (body.dfOnly !== undefined) patch.dfOnly = Boolean(body.dfOnly);
       if (body.skipWithWebsite !== undefined) patch.skipWithWebsite = Boolean(body.skipWithWebsite);
       const settings = saveAutopilotSettings(patch as any);
       return res.json({ success: true, settings });

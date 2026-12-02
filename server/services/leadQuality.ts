@@ -152,11 +152,79 @@ export interface QualityGateOptions {
   minRating?: number;
   /** Barra negócio com zero avaliação (default true) — costuma estar fechado. */
   requireAnyReview?: boolean;
+  /** UF que a busca pediu: reprova resultado de outro estado (DDD/endereço). */
+  expectedUf?: string;
 }
 
 export interface QualityGateResult {
   ok: boolean;
   reason?: string;
+}
+
+
+/**
+ * DDD por UF. Usado para barrar resultado de outra cidade.
+ *
+ * "Guará" existe no DF e em São Paulo; "Taguatinga" existe no DF e no Tocantins. O Google
+ * devolve o que achar primeiro, e o lead entra no banco com a UF da BUSCA — o Paulo recebe
+ * uma advocacia de Ribeirão Preto marcada como Guará/DF. DDD e CEP desmentem na hora.
+ */
+const DDD_POR_UF: Record<string, string[]> = {
+  AC: ['68'], AL: ['82'], AM: ['92', '97'], AP: ['96'], BA: ['71', '73', '74', '75', '77'],
+  CE: ['85', '88'], DF: ['61'], ES: ['27', '28'], GO: ['62', '64'], MA: ['98', '99'],
+  MG: ['31', '32', '33', '34', '35', '37', '38'], MS: ['67'], MT: ['65', '66'],
+  PA: ['91', '93', '94'], PB: ['83'], PE: ['81', '87'], PI: ['86', '89'], PR: ['41', '42', '43', '44', '45', '46'],
+  RJ: ['21', '22', '24'], RN: ['84'], RO: ['69'], RR: ['95'], RS: ['51', '53', '54', '55'],
+  SC: ['47', '48', '49'], SE: ['79'], SP: ['11', '12', '13', '14', '15', '16', '17', '18', '19'], TO: ['63'],
+};
+
+/** DDD de um telefone brasileiro, com ou sem máscara/55. */
+export function dddDoTelefone(phone: string | undefined): string | null {
+  const d = String(phone || '').replace(/\D/g, '');
+  const semPais = d.startsWith('55') && d.length > 10 ? d.slice(2) : d;
+  if (semPais.length < 10) return null;
+  const ddd = semPais.slice(0, 2);
+  return /^[1-9][1-9]$/.test(ddd) ? ddd : null;
+}
+
+/** UF do telefone pelo DDD (null quando o DDD não está no mapa). */
+export function ufDoTelefone(phone: string | undefined): string | null {
+  const ddd = dddDoTelefone(phone);
+  if (!ddd) return null;
+  for (const [uf, ddds] of Object.entries(DDD_POR_UF)) {
+    if (ddds.includes(ddd)) return uf;
+  }
+  return null;
+}
+
+/** UF escrita no fim do endereço ("… - Guará - SP, 14580-000" → SP). */
+export function ufDoEndereco(address: string | undefined): string | null {
+  const m = String(address || '').match(/[,\s-]([A-Z]{2})\s*,?\s*\d{5}-?\d{3}/);
+  return m ? m[1] : null;
+}
+
+/**
+ * O resultado é realmente da UF pedida?
+ *
+ * Só reprova com evidência (UF no endereço ou DDD). Dado ausente passa: no Maps é comum
+ * o registro não trazer endereço completo.
+ */
+export function conferirUf(
+  biz: { phone?: string; address?: string },
+  ufEsperada?: string
+): { ok: boolean; reason?: string } {
+  const alvo = String(ufEsperada || '').toUpperCase();
+  if (!alvo) return { ok: true };
+
+  const ufEndereco = ufDoEndereco(biz.address);
+  if (ufEndereco && ufEndereco !== alvo) {
+    return { ok: false, reason: `endereço é de ${ufEndereco}, não de ${alvo}` };
+  }
+  const ufFone = ufDoTelefone(biz.phone);
+  if (ufFone && ufFone !== alvo) {
+    return { ok: false, reason: `telefone com DDD de ${ufFone}, não de ${alvo}` };
+  }
+  return { ok: true };
 }
 
 /**
@@ -182,6 +250,10 @@ export function passesQualityGate(
   }
   if (typeof lead.rating === 'number' && lead.rating < minRating) {
     return { ok: false, reason: `nota ${lead.rating}★ abaixo do mínimo ${minRating}` };
+  }
+  if (opts.expectedUf) {
+    const uf = conferirUf(lead as any, opts.expectedUf);
+    if (!uf.ok) return { ok: false, reason: uf.reason };
   }
   return { ok: true };
 }
