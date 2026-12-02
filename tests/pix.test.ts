@@ -101,8 +101,13 @@ describe("payload Pix", () => {
 });
 
 describe("limpeza de texto do BR Code", () => {
-  it("tira acento, símbolo e sobra de espaço", () => {
-    expect(limparTexto("Vértice Páginas Web — Ltda.", 25)).toBe("VERTICE PAGINAS WEB LTDA.");
+  it("tira acento, símbolo, sobra de espaço e ponto final", () => {
+    expect(limparTexto("Vértice Páginas Web — Ltda.", 25)).toBe("VERTICE PAGINAS WEB LTDA");
+  });
+
+  it("não corta no meio de palavra quando bate no limite", () => {
+    // antes saía "PAULO VICTOR CARVALHO DE" (com "DE" pendurado)
+    expect(limparTexto("Paulo Victor Carvalho de Oliveira", 25)).toBe("PAULO VICTOR CARVALHO");
   });
 
   it("respeita o limite de 25 do nome", () => {

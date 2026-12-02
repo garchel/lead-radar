@@ -56,7 +56,10 @@ export function limparTexto(valor: string, max: number): string {
     .replace(/\s+/g, " ")
     .trim()
     .toUpperCase()
-    .slice(0, max);
+    .slice(0, max)
+    // não deixa palavra pendurada no corte ("... CARVALHO DE") nem pontuação solta
+    .replace(/\s+(DE|DA|DO|DAS|DOS|E)\s*$/i, "")
+    .replace(/[\s.,\-]+$/, "");
 }
 
 export interface PayloadPixEntrada {
@@ -156,7 +159,8 @@ export async function cobrancaDaEntrada(
 
   const brcode = payloadPix({
     chave,
-    nome: policy.empresa?.nome || policy.pixHolder || policy.companyName,
+    // Marca no QR, não o nome pessoal: é o que o cliente reconhece na tela do banco.
+    nome: policy.companyName || policy.empresa?.nome || policy.pixHolder,
     cidade: policy.empresa?.cidade || "BRASIL",
     valor,
     txid: opts.txid || `ENTRADA${pacote.id.slice(0, 10).toUpperCase()}`,
