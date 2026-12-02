@@ -239,6 +239,22 @@ export function refinarPagina(
 
   let saida = base;
 
+  /**
+   * <br> dentro do <h1> vira ESPAÇO.
+   *
+   * O título vinha "Dentista em<br>Taguatinga,<br>com hora marcada." e a regra
+   * `h1 br { display: none }` escondia a quebra sem repor o espaço: saía
+   * "Dentista emTaguatinga,com hora marcada." na dobra — erro de digitação visível
+   * para o cliente. Com espaço, o título quebra onde couber (text-wrap: balance).
+   */
+  saida = saida.replace(/(<h1[^>]*>)([\s\S]*?)(<\/h1>)/i, (_m, abre, miolo, fecha) => {
+    const limpo = String(miolo)
+      .replace(/<br\s*\/?>/gi, " ")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/>\s+</g, "><");
+    return `${abre}${limpo}${fecha}`;
+  });
+
   // Cidade no título não quebra entre linhas: "Três / Lagoas" parece erro de digitação.
   const cidade = String(lead.city || "").trim();
   if (cidade.length > 3) {
