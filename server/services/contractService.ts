@@ -135,8 +135,24 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
    * travessão no primeiro parágrafo do contrato, que é exatamente o que faz um documento
    * parecer rascunho. Linha vazia dos DOIS lados não entra.
    */
+  /**
+   * Nome = marca; a pessoa aparece na linha "Responsável".
+   *
+   * Cliente que lê "Paulo Victor Carvalho de Oliveira" na coluna CONTRATADA pensa que está
+   * contratando um freelancer — e é a marca que ele procurou. A identificação legal não se
+   * perde: o responsável e o CPF ficam na mesma tabela, duas linhas abaixo.
+   */
+  const emPF = policy.empresa?.tipo === "pf";
+  const nomeExibidoContratada = emPF ? policy.companyName : dados.contratada;
+  // Em PF o responsável é a pessoa. Sem o campo preenchido, `contratada` já é o nome dela —
+  // usar isso evita a tabela mostrar a marca e esconder quem responde.
+  const responsavelPF = emPF ? String(dados.contratadaResponsavel || dados.contratada || "").trim() : "";
+
   const linhasDeQualificacao: Array<[string, string | undefined, string | undefined]> = [
-    ["Nome ou razão social", dados.contratante, dados.contratada],
+    ["Nome ou razão social", dados.contratante, nomeExibidoContratada],
+    ...(emPF
+      ? [["Responsável", dados.representante, responsavelPF] as [string, string | undefined, string | undefined]]
+      : []),
     ["CPF ou CNPJ", formatarDoc(dados.contratanteDoc), formatarDoc(dados.contratadaCnpj)],
     ["Endereço", dados.contratanteEndereco, dados.contratadaEndereco],
     ["Telefone", dados.contratanteTelefone, policy.empresa?.telefone],
@@ -323,8 +339,16 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
     partes: [
       {
         papel: "CONTRATADA",
-        nome: dados.contratada,
-        doc: qualificacao(dados.contratadaCnpj, rotuloDoDocumento(dados.contratadaCnpj)),
+        nome: emPF ? policy.companyName : dados.contratada,
+        doc: emPF
+          ? [
+              // só repete o nome embaixo se ele for diferente do que já está na linha
+              responsavelPF && responsavelPF !== policy.companyName ? responsavelPF : "",
+              qualificacao(dados.contratadaCnpj, rotuloDoDocumento(dados.contratadaCnpj)),
+            ]
+              .filter(Boolean)
+              .join(" — ") || undefined
+          : qualificacao(dados.contratadaCnpj, rotuloDoDocumento(dados.contratadaCnpj)),
       },
       {
         papel: "CONTRATANTE",

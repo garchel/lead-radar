@@ -67,10 +67,13 @@ export function renderizarHtml(
       </div>`
         : "";
       corpo.push(
-        `<div class="assinatura">
-      <div class="assinatura__local">${inline(b.local)}, ${inline(b.data)}.</div>
-      <div class="assinatura__dupla">${linhasAssinatura}</div>
-      ${testemunhas}
+        `<div class="pagina-assinatura">
+      <div class="assinatura">
+        <div class="assinatura__titulo">Assinaturas</div>
+        <div class="assinatura__local">${inline(b.local)}, ${inline(b.data)}.</div>
+        <div class="assinatura__dupla">${linhasAssinatura}</div>
+        ${testemunhas}
+      </div>
     </div>`,
       );
     } else if (b.tipo === "tabela") {
@@ -96,7 +99,15 @@ export function renderizarHtml(
   .marca { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; letter-spacing: .16em; text-transform: uppercase; color: #5b6270; }
   header.doc h1 { font-size: 15pt; margin: 5px 0 2px; }
   header.doc .sub { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; color: #5b6270; }
-  .assinatura { margin-top: 26px; page-break-inside: avoid; }
+  /* Folha de assinatura: começa em página nova e as linhas ficam no pé da página.
+     Contrato de 4 páginas com assinatura no meio deixa o cliente sem espaço para assinar
+     de caneta quando imprime. */
+  .pagina-assinatura { page-break-before: always; min-height: 235mm; display: flex;
+                       flex-direction: column; justify-content: flex-end; }
+  .assinatura { page-break-inside: avoid; padding-bottom: 6mm; }
+  .assinatura__titulo { font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt;
+                        text-transform: uppercase; letter-spacing: .12em; color: #16181d;
+                        border-bottom: 1px solid #d6d9df; padding-bottom: 5px; margin-bottom: 18px; }
   .assinatura__local { font-size: 10pt; margin-bottom: 26px; }
   .assinatura__dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
   .assinatura__campo { text-align: center; }
