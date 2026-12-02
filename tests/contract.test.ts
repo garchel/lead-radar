@@ -136,7 +136,7 @@ describe("dados da empresa no contrato", () => {
       leadId: "pv-landing-1",
       data: new Date("2026-11-27T12:00:00-03:00"),
     });
-    expect(texto).toContain("12345678901");
+    expect(texto).toContain("123.456.789-01");
     expect(texto).toContain("Paulo Henrique Souza");
     expect(texto).toContain("SQN 210");
   });
@@ -189,11 +189,11 @@ describe("contrato com cara de contrato", () => {
   it("rótulo do documento segue o número: 11 dígitos é CPF, 14 é CNPJ", () => {
     const cpf: any[] = documentoDoContrato({ ...dados, contratanteDoc: "12345678901" } as any);
     const blocoCpf = cpf.find((b: any) => b.tipo === "assinatura") as any;
-    expect(blocoCpf.partes[1].doc).toBe("CPF: 12345678901");
+    expect(blocoCpf.partes[1].doc).toBe("CPF: 123.456.789-01");
 
     const cnpj: any[] = documentoDoContrato({ ...dados, contratanteDoc: "12345678000199" } as any);
     const blocoCnpj = cnpj.find((b: any) => b.tipo === "assinatura") as any;
-    expect(blocoCnpj.partes[1].doc).toBe("CNPJ: 12345678000199");
+    expect(blocoCnpj.partes[1].doc).toBe("CNPJ: 12.345.678/0001-99");
   });
 
   it("sem documento, não inventa linha com travessão", () => {

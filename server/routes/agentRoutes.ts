@@ -47,6 +47,7 @@ import {
   formatBRL,
   formatPackagesShort,
   getCommercialPolicy,
+  nomeDaContratada,
   saveCommercialPolicy,
 } from "../services/commercialPolicy";
 import {
@@ -215,12 +216,14 @@ export function registerAgentRoutes(app: Express) {
         contratanteTelefone: String(entrada?.contratanteTelefone ?? lead?.phone ?? ""),
         contratanteEmail: String(entrada?.contratanteEmail ?? ""),
         representante: String(entrada?.representante ?? ""),
-        contratada: String(entrada?.contratada ?? (policy.empresa?.nome || policy.companyName)),
+        contratada: String(entrada?.contratada ?? nomeDaContratada(policy)),
         // CPF (PF) ou CNPJ (PJ), do cadastro da empresa. Sem isso o contrato ia com "—".
         contratadaCnpj: String(entrada?.contratadaCnpj ?? policy.empresa?.documento ?? ""),
         contratadaEndereco: String(entrada?.contratadaEndereco ?? policy.empresa?.endereco ?? ""),
         contratadaEmail: String(entrada?.contratadaEmail ?? policy.empresa?.email ?? ""),
-        contratadaResponsavel: String(entrada?.contratadaResponsavel ?? policy.empresa?.nome ?? "Paulo"),
+        contratadaResponsavel: String(
+          entrada?.contratadaResponsavel ?? (policy.empresa?.tipo === "pf" ? policy.empresa?.nome || "" : policy.empresa?.nome || ""),
+        ),
         nicho: String(entrada?.nicho ?? lead?.category ?? ""),
         secoes,
         pacote,

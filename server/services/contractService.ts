@@ -71,6 +71,14 @@ function dataBR(d: Date): string {
   return d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 }
 
+/** CPF/CNPJ com máscara: contrato com "73665657172" parece digitação, não documento. */
+function formatarDoc(doc?: string): string {
+  const d = String(doc || "").replace(/\D/g, "");
+  if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
+  if (d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
+  return String(doc || "").trim();
+}
+
 /** CPF tem 11 dígitos, CNPJ tem 14. O rótulo segue o número, não o palpite. */
 function rotuloDoDocumento(doc: string | undefined): string {
   const digitos = String(doc || "").replace(/\D/g, "");
@@ -83,7 +91,7 @@ function rotuloDoDocumento(doc: string | undefined): string {
 function qualificacao(doc: string | undefined, rotulo: string): string | undefined {
   const v = String(doc || "").trim();
   if (!v) return undefined;
-  return `${rotulo}: ${v}`;
+  return `${rotulo}: ${formatarDoc(v)}`;
 }
 
 function ou(valor: string | undefined, vazio = "—"): string {
@@ -129,16 +137,16 @@ export function documentoDoContrato(dados: DadosDoContrato): Bloco[] {
    */
   const linhasDeQualificacao: Array<[string, string | undefined, string | undefined]> = [
     ["Nome ou razão social", dados.contratante, dados.contratada],
-    ["CPF ou CNPJ", dados.contratanteDoc, dados.contratadaCnpj],
+    ["CPF ou CNPJ", formatarDoc(dados.contratanteDoc), formatarDoc(dados.contratadaCnpj)],
     ["Endereço", dados.contratanteEndereco, dados.contratadaEndereco],
     ["Telefone", dados.contratanteTelefone, policy.empresa?.telefone],
     ["E-mail", dados.contratanteEmail, dados.contratadaEmail],
-    ["Representante", dados.representante, dados.contratadaResponsavel],
+    ...(policy.empresa?.tipo === "pj" ? [["Representante", dados.representante, dados.contratadaResponsavel] as [string, string | undefined, string | undefined]] : []),
   ];
   const preenchida = (v?: string) => String(v || "").trim().length > 0;
   blocos.push({
     tipo: "tabela",
-    cabecalho: [],
+    cabecalho: ["Parte", "Contratante", "Contratada"],
     linhas: linhasDeQualificacao
       .filter(([, a, b]) => preenchida(a) || preenchida(b))
       .map(([rotulo, a, b]) => [rotulo, preenchida(a) ? String(a) : "", preenchida(b) ? String(b) : ""]),

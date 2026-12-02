@@ -200,6 +200,21 @@ export const DEFAULT_POLICY: CommercialPolicy = {
 /*  Leitura / gravação                                                 */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Como a CONTRATADA assina no contrato.
+ *
+ * Pessoa física não é marca: quem responde é a pessoa, com CPF, e a marca entra como nome
+ * fantasia. Contrato assinado só por nome comercial inexistente não tem quem cobrar.
+ */
+export function nomeDaContratada(policy: CommercialPolicy): string {
+  const pessoa = String(policy.empresa?.nome || "").trim();
+  const marca = String(policy.companyName || "").trim();
+  if (!pessoa) return marca;
+  if (policy.empresa?.tipo !== "pf") return pessoa;
+  if (!marca || pessoa.toLowerCase().includes(marca.toLowerCase())) return pessoa;
+  return `${pessoa} (nome fantasia ${marca})`;
+}
+
 const SETTING_KEY = "commercial_policy";
 
 export function mergePolicy(base: CommercialPolicy, patch: any): CommercialPolicy {
