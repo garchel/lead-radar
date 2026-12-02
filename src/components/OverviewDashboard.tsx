@@ -61,7 +61,7 @@ interface ProjectRow {
 }
 
 interface AutopilotStatus {
-  settings?: { enabled?: boolean; autoProspect?: boolean; minScore?: number };
+  settings?: { enabled?: boolean; autoProspect?: boolean; minScore?: number; dfOnly?: boolean; uf?: string | null };
   state?: { armedUntil?: string | null; lastRunAt?: string | null; lastSummary?: string | null; lastError?: string | null; collectedToday?: number; searchedToday?: number; prospectedToday?: number };
   armed?: boolean;
   budget?: { configured?: boolean; monthlyQuota?: number; remainingThisMonth?: number; daysLeftInCycle?: number; dailyBudget?: number; usedToday?: number; remainingToday?: number; intervalMinutes?: number; keys?: number };
@@ -167,6 +167,7 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ onNavigate
   const [cities, setCities] = useState<CitiesStats | null>(null);
   const [followUps, setFollowUps] = useState<FollowUpRow[]>([]);
   const [daily, setDaily] = useState<DailyOverview | null>(null);
+  const [savingDf, setSavingDf] = useState(false);
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
 
@@ -211,6 +212,23 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ onNavigate
     const interval = window.setInterval(load, 60_000);
     return () => window.clearInterval(interval);
   }, [load]);
+
+  /** Liga/desliga a trava de UF direto da visão geral (mesma rota da tela de Automação). */
+  const toggleDfOnly = async (valor: boolean) => {
+    setSavingDf(true);
+    try {
+      await fetch('/api/autopilot/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dfOnly: valor }),
+      });
+      await load();
+    } catch {
+      /* a próxima leitura da tela mostra o estado real */
+    } finally {
+      setSavingDf(false);
+    }
+  };
 
   const changeScope = (next: Scope) => {
     setScope(next);
@@ -488,6 +506,33 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ onNavigate
                 </>
               )}
             </div>
+            <div className="mt-3 flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-bold text-slate-800">Buscar só no DF</div>
+                <div className="text-[11px] leading-snug text-slate-500">
+                  Ignora o teto de população. Sem isto, Brasília (2,8 milhões) fica de fora e só entra cidade do interior.
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(autopilot?.settings?.dfOnly)}
+                aria-label="Buscar somente no Distrito Federal"
+                title="Buscar somente no Distrito Federal"
+                disabled={savingDf}
+                onClick={() => void toggleDfOnly(!autopilot?.settings?.dfOnly)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                  autopilot?.settings?.dfOnly ? 'bg-indigo-600' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    autopilot?.settings?.dfOnly ? 'translate-x-[22px]' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
             {autoState.lastSummary && !isToday && (
               <p className="mt-2 text-[11px] text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-2 py-1.5">
                 Último pulso: {autoState.lastSummary}
